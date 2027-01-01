@@ -5,6 +5,7 @@ import { retry } from './retry.js';
 
 const STORE_KEY = 'puffie-box-v2';
 const FULL_TEXT = 'Box-nya sudah penuh. Keluarkan satu donat, atau pilih box yang lebih besar.';
+const ANGKA = ['', 'Satu', 'Dua', 'Tiga', 'Empat', 'Lima', 'Enam', 'Tujuh', 'Delapan', 'Sembilan', 'Sepuluh'];
 const $ = (sel, root = document) => root.querySelector(sel);
 const $$ = (sel, root = document) => [...root.querySelectorAll(sel)];
 const esc = (text) => String(text).replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
@@ -17,6 +18,8 @@ const form = $('#form');
 let view = null;
 let noticeTimer = 0;
 let tried = false;
+let before = {};
+let added = ''; // rasa yang barusan masuk, disebut di teks status
 
 // ---------- Simpan dan pulihkan: di perangkat cuma isi box, bukan data diri ----------
 function restore(data) {
@@ -38,12 +41,15 @@ function save() {
 // ---------- Isi halaman dari config ----------
 function build() {
   const price = order.rupiah(CONFIG.pricePerDonut), first = order.longDate(order.firstDate(CONFIG));
+  const count = ANGKA[CONFIG.flavors.length] || CONFIG.flavors.length;
+  $('#judul-menu').textContent = `${count} rasa, campur sesukamu`;
+  $('#harga-menu').textContent = `Semua rasa ${price} per donat.`;
   $('#daftar-menu').innerHTML = CONFIG.flavors.map((f) => `
     <li class="item">
       <img src="${photo(f)}" alt="Donat ${esc(f.name)}" width="760" height="580" loading="lazy">
       <h3>${esc(f.name)}</h3>
       <p>${esc(f.text)}</p>
-      <p class="item-foot"><b>${price}</b><button type="button" class="btn btn-small" data-tambah="${esc(f.id)}">Masukkan ke box</button></p>
+      <button type="button" class="btn btn-small" data-tambah="${esc(f.id)}" aria-label="Masukkan ${esc(f.name)} ke box">Masukkan ke box</button>
     </li>`).join('');
   $('#ukuran').innerHTML = CONFIG.sizes.map((n) => `
     <label class="size"><input type="radio" name="ukuran" value="${n}"><span><b>${n}</b><small>${order.rupiah(n * CONFIG.pricePerDonut)}</small></span></label>`).join('');
@@ -74,7 +80,7 @@ function statusText() {
   const left = state.size - order.filled(state);
   if (!view) return 'Menyiapkan box…';
   if (left === state.size) return view.kind === 'foto' ? 'Ketuk donat di bawah buat masuk ke box.' : 'Seret donat ke box, atau ketuk saja.';
-  return left ? `Kurang ${left} donat lagi.` : 'Box-nya penuh, siap dipesan.';
+  return `${added ? `${added} masuk. ` : ''}${left ? `Kurang ${left} donat lagi.` : 'Box-nya penuh, siap dipesan.'}`;
 }
 function notice(text) {
   $('#status').textContent = text;
@@ -122,6 +128,9 @@ function render() {
   }
 }
 function commit(sync = true) {
+  const now = order.counts(CONFIG, state), more = CONFIG.flavors.filter((f) => now[f.id] > (before[f.id] || 0));
+  added = more.length === 1 ? more[0].name : '';
+  before = now;
   render();
   if (sync) view?.set(state);
   save();
@@ -264,6 +273,7 @@ function start(data) {
   watchImages();
   restore(data || {});
   build();
+  before = order.counts(CONFIG, state);
   bind();
   render();
   openView();

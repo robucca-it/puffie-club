@@ -69,7 +69,12 @@ function bodyGeometry(THREE, data, d) {
 // Semua topping satu donat digabung jadi satu bentuk supaya ringan digambar.
 function topsGeometry(THREE, data, d) {
   const stick = new THREE.CapsuleGeometry(0.78, 2.9, 2, 6).rotateZ(Math.PI / 2).toNonIndexed();
-  const crumb = new THREE.IcosahedronGeometry(1.15, 1).scale(1.3, 1, 0.85);
+  const shapes = {
+    meses: [stick, 0.45],
+    remah: [new THREE.IcosahedronGeometry(1.15, 0).scale(1.3, 1, 0.85), 0.45],
+    almond: [new THREE.IcosahedronGeometry(1, 1).scale(3.2, 2, 0.45), 0.5],
+    keping: [new THREE.DodecahedronGeometry(1.25, 0).scale(1.45, 1.05, 0.8), 0.7],
+  };
   const pos = [], nor = [], col = [], c = new THREE.Color(), m = new THREE.Matrix4(), v = new THREE.Vector3();
   const n = new THREE.Vector3(), e1 = new THREE.Vector3(), e2 = new THREE.Vector3(), x = new THREE.Vector3(), y = new THREE.Vector3();
   for (const [kind, color, a, b, turn, h, s] of d.tops) {
@@ -79,7 +84,7 @@ function topsGeometry(THREE, data, d) {
     x.copy(e1).multiplyScalar(Math.cos(turn)).addScaledVector(e2, Math.sin(turn));
     y.crossVectors(n, x);
     m.makeBasis(x, y, n);
-    const g = kind === 'meses' ? stick : crumb, p = surface(data, d.seed, a, b, h + 0.45);
+    const [g, lift] = shapes[kind], p = surface(data, d.seed, a, b, h + lift);
     c.set(color);
     for (let i = 0; i < g.attributes.position.count; i++) {
       v.fromBufferAttribute(g.attributes.position, i).multiplyScalar(s).applyMatrix4(m);

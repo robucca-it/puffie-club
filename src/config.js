@@ -9,11 +9,16 @@ export const CONFIG = {
   maxBoxes: 10, // CONTOH
   sizes: [3, 6, 9],
 
-  // CONTOH. `id` harus sama dengan nama di scripts/donat/peta.py.
+  // `id` harus sama dengan nama di scripts/donat/peta.py. Teksnya CONTOH.
   flavors: [
-    { id: 'cokelat', name: 'Cokelat', text: 'Glaze cokelat pekat, ditabur meses.' },
-    { id: 'krim', name: 'Krim Susu', text: 'Glaze susu lembut, meses merah marun.' },
-    { id: 'kopi', name: 'Kopi Susu', text: 'Glaze kopi susu, garis kopi, remah renyah.' },
+    { id: 'klasik-dancow', name: 'Klasik Dancow', text: 'Donat klasik, ditabur tebal susu Dancow.' },
+    { id: 'klasik-oreo', name: 'Klasik Oreo', text: 'Donat klasik, dibalur remah Oreo.' },
+    { id: 'matcha', name: 'Matcha', text: 'Glaze matcha, garis cokelat putih.' },
+    { id: 'almond', name: 'Almond', text: 'Glaze karamel, irisan almond.' },
+    { id: 'ube', name: 'Ube', text: 'Glaze ubi ungu, remah ungu.' },
+    { id: 'chocomint', name: 'Chocomint', text: 'Glaze mint, garis dan remah cokelat.' },
+    { id: 'pistachio', name: 'Pistachio', text: 'Glaze pistachio, cacahan kacangnya.' },
+    { id: 'oreo', name: 'Oreo', text: 'Glaze krim putih, potongan Oreo.' },
   ],
 
   // CONTOH

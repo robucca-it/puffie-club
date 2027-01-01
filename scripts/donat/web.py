@@ -23,9 +23,9 @@ def meja(im):
     m = np.clip((r - 3.0*np.maximum(g, b))/(.25*r+1e-3) + 1, 0, 1)[..., None]   # merah pekat = meja
     l = r[..., None]/.36; t = np.array([91, 15, 26], np.float32)/255.*np.clip(l, 0, 1.45)
     return Image.fromarray(((x*(1-m)+t*m)*255).round().clip(0, 255).astype(np.uint8))
-for n in ("cokelat", "krim", "kopi"):
-    potong(grade(Image.open(f"{P}/potong-{n}.png"), 1.12, 1.12)).save(f"{O}/img/foto-{n}.webp", quality=88, method=6)
-    grade(Image.open(f"{P}/atas-{n}.png")).save(f"{O}/img/atas-{n}.webp", quality=84, method=6)
+for n in json.load(open(f"{P}/donat.json"))["flavors"]:
+    potong(grade(Image.open(f"{P}/potong-{n}.png"), 1.12, 1.1, .86)).save(f"{O}/img/foto-{n}.webp", quality=88, method=6)
+    grade(Image.open(f"{P}/atas-{n}.png"), 1.1, 1.1, .86).save(f"{O}/img/atas-{n}.webp", quality=84, method=6)
     Image.open(f"{P}/{n}-warna.png").resize((1024, 512), Image.LANCZOS).save(f"{O}/img/donat-{n}-warna.webp", quality=86, method=6)
     Image.open(f"{P}/{n}-normal.png").resize((1024, 512), Image.LANCZOS).save(f"{O}/img/donat-{n}-normal.webp", quality=78, method=6)
     Image.open(f"{P}/{n}-kilap.png").resize((512, 256), Image.LANCZOS).save(f"{O}/img/donat-{n}-kilap.webp", quality=86, method=6)

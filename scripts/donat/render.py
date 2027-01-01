@@ -34,7 +34,7 @@ def donut_mesh(name):
     sp = nt.nodes.new("ShaderNodeSeparateColor"); nt.links.new(tex(f"{name}-kilap.png", True).outputs[0], sp.inputs[0])
     nt.links.new(sp.outputs[1], b.inputs["Roughness"]); k = nt.nodes.new("ShaderNodeMath"); k.operation = "MULTIPLY"; k.inputs[1].default_value = .55
     nt.links.new(sp.outputs[0], k.inputs[0]); nt.links.new(k.outputs[0], b.inputs["Coat Weight"]); b.inputs["Coat Roughness"].default_value = .07
-    b.inputs["Subsurface Weight"].default_value = .25 if name != "cokelat" else .08; b.inputs["Subsurface Scale"].default_value = .025; b.inputs["Subsurface Radius"].default_value = (1, .45, .2)
+    b.inputs["Subsurface Weight"].default_value = .25; b.inputs["Subsurface Scale"].default_value = .025; b.inputs["Subsurface Radius"].default_value = (1, .45, .2)
     me.materials.append(m)
     # topping digabung satu mesh
     bpy.ops.mesh.primitive_uv_sphere_add(segments=14, ring_count=8, radius=1); cap = bpy.context.object
@@ -42,12 +42,17 @@ def donut_mesh(name):
     capv = cv*np.array([.78, .78, .78]); capv[:, 0] += np.sign(np.round(cv[:, 0], 3))*1.45
     rng = np.random.default_rng(7); vs, fs, mi, mats = [], [], [], {}; tm = bpy.data.meshes.new(name+"t"); off = 0
     for kind, c, a, b_, t, hh, s in f["tops"]:
-        if c not in mats: mats[c] = len(mats); tm.materials.append(mat("t"+c, c, .32 if kind == "meses" else .6, .1, .25 if kind == "meses" else 0))
-        p = np.array(shape(a, b_, hh+(.45 if kind == "meses" else .5), f["seed"])); nrm = np.array([math.cos(b_)*math.cos(a), math.cos(b_)*math.sin(a), math.sin(b_)])
+        if c not in mats: mats[c] = len(mats); tm.materials.append(mat("t"+c, c, {"meses": .32, "almond": .42}.get(kind, .6), .1, .25 if kind == "meses" else 0))
+        p = np.array(shape(a, b_, hh+{"almond": .35, "keping": .7}.get(kind, .48), f["seed"])); nrm = np.array([math.cos(b_)*math.cos(a), math.cos(b_)*math.sin(a), math.sin(b_)])
         e1 = np.array([-math.sin(a), math.cos(a), 0]); e2 = np.cross(nrm, e1); x = e1*math.cos(t)+e2*math.sin(t); y = np.cross(nrm, x)
-        q = capv*s if kind == "meses" else cv*(1+.28*np.sin(cv@rng.uniform(-4, 4, 3)+rng.uniform(0, 6)))[:, None]*np.array([1.35, 1.0, .85])*s*.95
+        if kind == "meses": q = capv*s
+        elif kind == "almond":   # irisan tipis berbentuk tetes, agak melengkung
+            q = cv*np.array([3.3, 2.1, .3]); q[:, 1] *= 1-.28*cv[:, 0]; q[:, 2] += .5-.07*q[:, 0]**2; tl = rng.uniform(-.16, .16); q[:, 2] += q[:, 1]*tl; q = q*s
+        elif kind == "keping":   # pecahan biskuit atau kacang: bersudut
+            k3 = np.sign(cv)*np.abs(cv)**.55; k3 = k3/np.abs(k3).max(0); q = k3*np.array([1.75, 1.3, .95])*(1+.3*np.sin(cv@rng.uniform(-3, 3, 3)+rng.uniform(0, 6)))[:, None]*s
+        else: q = cv*(1+.28*np.sin(cv@rng.uniform(-4, 4, 3)+rng.uniform(0, 6)))[:, None]*np.array([1.35, 1.0, .85])*s*.95
         vs.append((p+q[:, :1]*x+q[:, 1:2]*y+q[:, 2:3]*nrm)*S); fs += [[i+off for i in g] for g in cf]; mi += [mats[c]]*len(cf); off += len(cv)
-    tm.from_pydata(np.concatenate(vs).tolist(), [], fs); tm.polygons.foreach_set("material_index", mi); tm.polygons.foreach_set("use_smooth", [True]*len(fs))
+    if vs: tm.from_pydata(np.concatenate(vs).tolist(), [], fs); tm.polygons.foreach_set("material_index", mi); tm.polygons.foreach_set("use_smooth", [True]*len(fs))
     return me, tm
 MESH = {}
 def donut(name, x, y, z=0, rz=0, rx=0, ry=0, sc_=1):
@@ -67,11 +72,11 @@ def plane(col, rough=.8, catcher=False, tex=None):
         nt = m.node_tree; nz = nt.nodes.new("ShaderNodeTexNoise"); nz.inputs["Scale"].default_value = 1.4; nz.inputs["Detail"].default_value = 3
         bp = nt.nodes.new("ShaderNodeBump"); bp.inputs["Strength"].default_value = tex; bp.inputs["Distance"].default_value = .05; nt.links.new(nz.outputs[0], bp.inputs["Height"]); nt.links.new(bp.outputs[0], nt.nodes["Principled BSDF"].inputs["Normal"])
 w = bpy.data.worlds.new("w"); sc.world = w; w.use_nodes = True; w.node_tree.nodes["Background"].inputs[0].default_value = (1, .93, .85, 1); w.node_tree.nodes["Background"].inputs[1].default_value = .35
-NM = ["cokelat", "krim", "kopi"]; random.seed(4)
+NM = list(D["flavors"]); random.seed(4)
 if SHOT == "uji":
     plane("#EBDCC2")
-    for i, n in enumerate(NM): donut(n, (i-1)*98, 0, rz=.4+i)
-    cam((0, -330, 250), (0, 0, 12), 50); area((-260, 160, 330), (0, 0, 0), (220, 160), 42); area((300, -60, 200), (0, 0, 10), (80, 200), 9, (1, .9, .8))
+    for i, n in enumerate(NM): donut(n, (i % 4-1.5)*98, 50-100*(i//4), rz=.4+i)
+    cam((0, -430, 390), (0, -4, 8), 50); area((-260, 160, 330), (0, 0, 0), (220, 160), 42); area((300, -60, 200), (0, 0, 10), (80, 200), 9, (1, .9, .8))
 elif SHOT.startswith("atas-"):   # tampak atas, untuk cadangan tanpa 3D
     sc.render.film_transparent = True; donut(SHOT[5:], 0, 0, rz=.9); cam((0, -1, 480), (0, 0, 13), 165); area((-260, 160, 330), (0, 0, 0), (220, 160), 42)
 elif SHOT.startswith("potong-"):
@@ -80,12 +85,15 @@ elif SHOT.startswith("potong-"):
 else:
     # meja maroon: donat rapat di satu sisi, sisi lain kosong untuk judul
     tegak = SHOT == "hero-tegak"; plane("#5A0D19", 1, tex=.1); bpy.data.materials["lantai"].node_tree.nodes["Principled BSDF"].inputs["Specular IOR Level"].default_value = .05
+    fok = (20, -130) if tegak else (150, 0); pos = []
     for j in range(-5, 6):
         for i in range(-5, 7):
             x, y = i*99+(j % 2)*49.5, j*87
-            if (y > -35 if tegak else x+.16*y < 58): continue
-            n = NM[(i+(j % 2)*2+j//2*1+30) % 3]
-            donut(n, x+random.uniform(-3, 3), y+random.uniform(-3, 3), rz=random.uniform(0, 6.28), rx=random.uniform(-.04, .04), ry=random.uniform(-.04, .04), sc_=random.uniform(.97, 1.03))
+            if not (y > -35 if tegak else x+.16*y < 58): pos.append((x, y))
+    taruh = []   # dari tengah foto ke luar: pilih rasa yang donat serasanya paling jauh, supaya tidak menggerombol
+    for x, y in sorted(pos, key=lambda p: math.dist(p, fok)):
+        jauh = {n: min([math.dist((x, y), q) for m, q in taruh if m == n], default=999) for n in NM}; n = max(NM, key=lambda n: (round(jauh[n]), -sum(m == n for m, _ in taruh), random.random())); taruh.append((n, (x, y)))
+        donut(n, x+random.uniform(-3, 3), y+random.uniform(-3, 3), rz=random.uniform(0, 6.28), rx=random.uniform(-.04, .04), ry=random.uniform(-.04, .04), sc_=random.uniform(.97, 1.03))
     if tegak: cam((20, -400, 560), (20, -46, 0), 56, .6, (0, -130, 35)); area((-330, 260, 330), (0, -60, 0), (260, 160), 75, (1, .95, .88)); area((340, -140, 200), (0, -100, 10), (90, 240), 10, (1, .88, .76))
     else: cam((64, -400, 500), (64, 6, 0), 48, .6, (150, 0, 35)); area((-180, 330, 340), (130, 0, 0), (280, 180), 92, (1, .95, .88)); area((480, -80, 220), (160, 0, 10), (90, 240), 14, (1, .88, .76))
 sc.render.engine = "CYCLES"; c = sc.cycles; c.samples = SM; c.use_denoising = True; c.adaptive_threshold = .03; c.max_bounces = 6; c.caustics_reflective = c.caustics_refractive = False

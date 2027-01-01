@@ -12,9 +12,8 @@ const SCALE = 0.97; // supaya donat tidak menembus dinding box
 const STEP = 95;
 const REST = 16.9 * SCALE;
 const SLOT_Z = REST + 1;
-const TRAY = { d: 116, gap: 46, rim: 13, corner: 20, floor: 2, step: 104 };
+const TRAY = { gap: 40, rim: 13, corner: 20, floor: 2, step: 101, row: 98, cols: 4 };
 const TRAY_Z = TRAY.floor + 0.6 + REST;
-const TRAY_Y = -(TRAY.gap + TRAY.d / 2);
 const DRAG_Z = 90;
 
 const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
@@ -126,7 +125,8 @@ export async function createScene(THREE, { canvas, flavors, onChange, onNotice }
   const edge = new THREE.MeshStandardMaterial({ color: '#EFE4D2', roughness: 0.9, side: THREE.DoubleSide });
 
   // ---------- Loyang ----------
-  const trayW = TRAY.step * flavors.length + 14, tray = new THREE.Group(), trayShade = contactShade(THREE, trayW + 14, TRAY.d + 14, 26, 46, 0.5, '#1E0308');
+  const cols = Math.min(TRAY.cols, flavors.length), rows = Math.ceil(flavors.length / cols);
+  const trayW = TRAY.step * cols + 14, trayD = TRAY.row * rows + 18, trayY = -(TRAY.gap + trayD / 2), tray = new THREE.Group(), trayShade = contactShade(THREE, trayW + 14, trayD + 14, 26, 46, 0.5, '#1E0308');
   {
     const metal = new THREE.MeshStandardMaterial({ color: '#CFC9C1', metalness: 1, roughness: 0.34 });
     const paper = new THREE.MeshStandardMaterial({ color: '#F4EADA', roughness: 0.95 });
@@ -138,20 +138,23 @@ export async function createScene(THREE, { canvas, flavors, onChange, onNotice }
       g.position.z = z;
       return g;
     };
-    const bottom = new THREE.Mesh(new THREE.ExtrudeGeometry(roundedRect(THREE, trayW, TRAY.d, TRAY.corner), { ...flat, depth: TRAY.floor }), metal);
-    const sheet = new THREE.Mesh(new THREE.ShapeGeometry(roundedRect(THREE, trayW - 9, TRAY.d - 9, TRAY.corner - 7), 12), paper);
+    const bottom = new THREE.Mesh(new THREE.ExtrudeGeometry(roundedRect(THREE, trayW, trayD, TRAY.corner), { ...flat, depth: TRAY.floor }), metal);
+    const sheet = new THREE.Mesh(new THREE.ShapeGeometry(roundedRect(THREE, trayW - 9, trayD - 9, TRAY.corner - 7), 12), paper);
     sheet.position.z = TRAY.floor + 0.5;
-    for (const m of [bottom, sheet, ring(trayW + 3, TRAY.d + 3, TRAY.corner + 1.5, trayW, TRAY.d, TRAY.corner, TRAY.rim, 0), ring(trayW + 13, TRAY.d + 13, TRAY.corner + 6.5, trayW + 2, TRAY.d + 2, TRAY.corner + 1, 1.2, TRAY.rim - 1, true)]) {
+    for (const m of [bottom, sheet, ring(trayW + 3, trayD + 3, TRAY.corner + 1.5, trayW, trayD, TRAY.corner, TRAY.rim, 0), ring(trayW + 13, trayD + 13, TRAY.corner + 6.5, trayW + 2, trayD + 2, TRAY.corner + 1, 1.2, TRAY.rim - 1, true)]) {
       m.castShadow = m !== sheet;
       m.receiveShadow = true;
       tray.add(m);
     }
     trayShade.position.z = 0.1;
     tray.add(trayShade);
-    tray.position.y = TRAY_Y;
+    tray.position.y = trayY;
     world.add(tray);
   }
-  const trayPos = (fi) => new THREE.Vector3((fi - (flavors.length - 1) / 2) * TRAY.step, TRAY_Y + trayShift, TRAY_Z);
+  const trayPos = (fi) => {
+    const row = Math.floor(fi / cols), inRow = Math.min(cols, flavors.length - row * cols);
+    return new THREE.Vector3((fi % cols - (inRow - 1) / 2) * TRAY.step, trayY + ((rows - 1) / 2 - row) * TRAY.row + trayShift, TRAY_Z);
+  };
   const slotPos = (i) => new THREE.Vector3(-BOX[size].L / 2 + STEP / 2 + STEP * (i % 3), BOX[size].W - STEP / 2 - STEP * Math.floor(i / 3), SLOT_Z);
 
   // ---------- Animasi, digambar hanya saat ada yang berubah ----------
@@ -355,13 +358,13 @@ export async function createScene(THREE, { canvas, flavors, onChange, onNotice }
     stop(owners.box);
     box.group.position.z = 0;
     if (!closed) for (const d of slots) if (d) d.g.visible = true;
-    const a0 = lidAngle, a1 = closed ? 0 : LID_OPEN, s0 = trayShift, s1 = closed ? -420 : 0, keep = instant;
+    const a0 = lidAngle, a1 = closed ? 0 : LID_OPEN, s0 = trayShift, s1 = closed ? -620 : 0, keep = instant;
     instant = instant || !animate;
     tray.visible = true;
     for (const d of trayDonuts) d.g.visible = true;
     tween(owners.tray, { dur: 620, delay: closed ? 0 : 260, fn: ease.io, update: (k) => {
       trayShift = s0 + (s1 - s0) * k;
-      tray.position.y = TRAY_Y + trayShift;
+      tray.position.y = trayY + trayShift;
       trayDonuts.forEach((d, i) => { d.g.position.y = trayPos(i).y; });
     }, done: () => { tray.visible = !closed; for (const d of trayDonuts) d.g.visible = !closed; } });
     tween(owners.lid, { dur: 900, delay: closed ? 180 : 0, fn: ease.io, update: (k) => { lidAngle = a0 + (a1 - a0) * k; box.lid.rotation.x = -lidAngle; }, done: () => {
@@ -381,7 +384,7 @@ export async function createScene(THREE, { canvas, flavors, onChange, onNotice }
       pts.push(toScene(s * hx, 0, 0), toScene(s * hx, b.W, 0), toScene(s * hx, b.W, b.H + 8), toScene(s * hx, 0, closed ? b.H + 8 : 30));
       if (closed) continue;
       const c = Math.cos(LID_OPEN), n = Math.sin(LID_OPEN), ly = -(b.W + 0.7), w = trayW / 2 + 8;
-      pts.push(toScene(s * w, TRAY_Y - TRAY.d / 2 - 8, 0), toScene(s * hx, b.W + ly * c, b.H - ly * n), toScene(s * hx, b.W + ly * c - 56 * n, b.H - ly * n - 56 * c));
+      pts.push(toScene(s * w, trayY - trayD / 2 - 8, 0), toScene(s * hx, b.W + ly * c, b.H - ly * n), toScene(s * hx, b.W + ly * c - 56 * n, b.H - ly * n - 56 * c));
     }
     return pts;
   }
@@ -492,7 +495,7 @@ export async function createScene(THREE, { canvas, flavors, onChange, onNotice }
       if (where === 'tray') trayDonuts[index] = spawnTray(index, 150); else slots[index] = null;
     }
     if (rayAt(x, y).intersectPlane(plane, hit3)) {
-      drag.target.set(clamp(hit3.x, -340, 340), clamp(hit3.y + (drag.touch ? 30 : 0), TRAY_Y - 90, BOX[size].W + 150), DRAG_Z);
+      drag.target.set(clamp(hit3.x, -340, 340), clamp(hit3.y + (drag.touch ? 30 : 0), trayY - trayD / 2 - 30, BOX[size].W + 150), DRAG_Z);
     }
     mark(overBox(drag.target) ? nearestFree(drag.target) : -1);
     redraw();
@@ -535,7 +538,11 @@ export async function createScene(THREE, { canvas, flavors, onChange, onNotice }
   canvas.addEventListener('pointermove', (e) => {
     if (e.pointerType === 'touch') return;
     if (drag) moveDrag(e.clientX, e.clientY);
-    else canvas.style.cursor = pick(rayAt(e.clientX, e.clientY)) ? 'grab' : '';
+    else {
+      const hit = pick(rayAt(e.clientX, e.clientY));
+      canvas.style.cursor = hit ? 'grab' : '';
+      canvas.title = hit ? flavors[hit.d.fi].name : '';
+    }
   });
   canvas.addEventListener('pointerup', (e) => { if (e.pointerType !== 'touch') endDrag(false); });
   canvas.addEventListener('pointercancel', (e) => { if (e.pointerType !== 'touch') endDrag(true); });

@@ -3,7 +3,8 @@ import assert from 'node:assert/strict';
 import { CONFIG } from '../src/config.js';
 import * as o from '../src/order.js';
 
-const config = { ...CONFIG, waNumber: '62 812-000', pricePerDonut: 18000, openDate: '2027-02-01', maxBoxes: 10 };
+const flavors = ['cokelat', 'krim', 'kopi'].map((id, i) => ({ id, name: ['Cokelat', 'Krim Susu', 'Kopi Susu'][i] }));
+const config = { ...CONFIG, flavors, waNumber: '62 812-000', pricePerDonut: 18000, openDate: '2027-02-01', maxBoxes: 10 };
 const make = (over = {}) => ({ size: 3, box: 'krem', slots: ['cokelat', 'krim', 'krim'], qty: 2, form: { nama: 'Sari', outlet: config.outlets[0], tanggal: '2027-02-05', catatan: '' }, ...over });
 const now = new Date(2027, 0, 1, 23, 30);
 
@@ -22,6 +23,10 @@ test('campur rata mengisi yang kosong tanpa mengubah yang sudah ada', () => {
   const slots = o.fillEven(config, make({ size: 9, slots: ['kopi', ...Array(8).fill(null)] }));
   assert.equal(slots[0], 'kopi');
   for (const f of config.flavors) assert.equal(slots.filter((s) => s === f.id).length, 3);
+});
+test('rasa lebih banyak dari isi box: tidak ada yang dobel', () => {
+  const slots = o.fillEven(CONFIG, { slots: Array(6).fill(null) });
+  assert.equal(new Set(slots).size, 6);
 });
 test('ganti ukuran mempertahankan posisi donat', () => {
   assert.deepEqual(o.resize(make(), 6), ['cokelat', 'krim', 'krim', null, null, null]);

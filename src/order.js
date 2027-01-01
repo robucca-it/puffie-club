@@ -27,12 +27,13 @@ export function contents(config, o) {
   return config.flavors.filter((f) => c[f.id]).map((f) => `${c[f.id]} ${f.name}`).join(', ');
 }
 
-// Mengisi slot kosong supaya jumlah tiap rasa serata mungkin.
-export function fillEven(config, o) {
+// Mengisi slot kosong supaya jumlah tiap rasa serata mungkin. Kalau seri, dipilih acak.
+export function fillEven(config, o, random = Math.random) {
   const c = counts(config, o);
   return o.slots.map((s) => {
     if (s) return s;
-    const f = config.flavors.reduce((a, b) => (c[b.id] < c[a.id] ? b : a));
+    const least = Math.min(...Object.values(c)), ties = config.flavors.filter((x) => c[x.id] === least);
+    const f = ties[Math.floor(random() * ties.length)];
     c[f.id]++;
     return f.id;
   });
