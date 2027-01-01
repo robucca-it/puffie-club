@@ -1,0 +1,5 @@
+Manrope.woff2
+  Manrope, SIL Open Font License 1.1. Dipotong ke huruf Latin dari Manrope.ttf di folder brand.
+
+PuffiePita.woff2
+  Puffie Pita, font judul milik brand Puffie Club, disalin dari folder brand.
