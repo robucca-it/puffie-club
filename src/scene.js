@@ -401,7 +401,7 @@ export async function createScene(THREE, { canvas, flavors, onChange, onNotice }
     camera.aspect = w / h;
     camera.updateProjectionMatrix();
     const pts = keyPoints(), v = new THREE.Vector3(), right = new THREE.Vector3(), up = new THREE.Vector3(), t = new THREE.Vector3();
-    const view = closed ? VIEW.closed : VIEW.open, pad = closed ? 0.16 : 0.05, px = Math.max(14 / w, pad) * 2, py = Math.max(12 / h, pad) * 2, half = Math.tan((camera.fov * DEG) / 2);
+    const view = closed ? VIEW.closed : VIEW.open, pad = closed ? 0.16 : 0.05, px = Math.max((w > 560 ? 84 : 14) / w, pad) * 2, py = Math.max(12 / h, pad) * 2, half = Math.tan((camera.fov * DEG) / 2);
     for (const p of pts) t.add(p);
     t.multiplyScalar(1 / pts.length);
     let dist = 2200;
