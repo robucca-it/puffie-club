@@ -7,7 +7,7 @@ export const CONFIG = {
   pricePerDonut: 18000, // CONTOH
   openDate: '2027-02-01', // target buka, jadi tanggal ambil paling cepat
   maxBoxes: 10, // CONTOH
-  sizes: [3, 6, 9],
+  sizes: [6, 9],
 
   // `id` harus sama dengan nama di scripts/donat/peta.py.
   flavors: [

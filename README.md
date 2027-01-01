@@ -1,6 +1,6 @@
 # Puffie Club
 
-Website pre-order Puffie Club: menu, penyusun box 3D (isi 3, 6, 9), form ambil di outlet, lalu pesanan dikirim lewat WhatsApp.
+Website pre-order Puffie Club: menu, penyusun box 3D (isi 6 dan 9), form ambil di outlet, lalu pesanan dikirim lewat WhatsApp.
 
 ## Jalankan
 
@@ -18,7 +18,7 @@ npm run build    # hasil siap pasang di folder dist/
 Semua ada di `src/config.js`: nomor WhatsApp, harga, rasa, outlet, tanggal buka, batas jumlah box.
 Yang bertanda CONTOH masih bisa berubah. Foto donatnya gambar komputer, dibuat di `scripts/donat/`.
 
-Ukuran isi box (3, 6, 9) terikat ke model 3D, jadi tidak bisa ditambah dari config saja.
+Ukuran box yang dijual diatur di `sizes`. Model 3D-nya baru ada untuk isi 3, 6, dan 9.
 
 ## GitHub Pages
 
