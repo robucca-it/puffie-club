@@ -10,11 +10,18 @@ const $ = (sel, root = document) => root.querySelector(sel);
 const $$ = (sel, root = document) => [...root.querySelectorAll(sel)];
 const esc = (text) => String(text).replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
 const photo = (f) => `img/foto-${f.id}.webp`;
+const above = (id) => `<img src="img/atas-${esc(id)}.webp" alt="" width="48" height="48">`;
+const stepper = (f) => `<button type="button" data-act="kurang" aria-label="Kurangi ${esc(f.name)}">&minus;</button><output aria-label="Jumlah ${esc(f.name)}">0</output><button type="button" data-act="tambah" aria-label="Tambah ${esc(f.name)}">+</button>`;
 const calm = () => window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 const scrollTo = (node) => node.scrollIntoView({ behavior: calm() ? 'auto' : 'smooth', block: 'start' });
 
 const state = { size: 6, box: 'krem', slots: Array(6).fill(null), qty: 1, step: 'isi', form: { nama: '', outlet: '', tanggal: '', catatan: '' } };
+const STEPS = ['isi', 'ambil', 'kirim'];
+const FIELDS = { nama: '#nama', outlet: '#f-outlet', tanggal: '#f-tanggal' };
 const form = $('#form');
+const phone = window.matchMedia('(max-width: 959px)');
+const seen = { builder: false, total: false }; // bagian yang sedang kelihatan di layar
+const touched = new Set(); // kolom yang sudah pernah diisi lalu ditinggal
 let view = null;
 let noticeTimer = 0;
 let tried = false;
@@ -44,12 +51,14 @@ function build() {
   const count = ANGKA[CONFIG.flavors.length] || CONFIG.flavors.length;
   $('#judul-menu').textContent = `${count} rasa, campur sesukamu`;
   $('#harga-menu').textContent = `Semua rasa ${price} per donat.`;
+  $('#harga-mulai').textContent = `Isi ${CONFIG.sizes[0]} mulai ${order.rupiah(CONFIG.sizes[0] * CONFIG.pricePerDonut)}`;
   $('#daftar-menu').innerHTML = CONFIG.flavors.map((f) => `
-    <li class="item">
+    <li class="item" data-id="${esc(f.id)}">
       <img src="${photo(f)}" alt="Donat ${esc(f.name)}" width="760" height="580" loading="lazy">
       <h3>${esc(f.name)}</h3>
       <p>${esc(f.text)}</p>
-      <button type="button" class="btn btn-small" data-tambah="${esc(f.id)}" aria-label="Masukkan ${esc(f.name)} ke box">Masukkan ke box</button>
+      <button type="button" class="btn btn-small" data-tambah aria-label="Tambah ${esc(f.name)} ke box">Tambah</button>
+      <span class="stepper" hidden>${stepper(f)}</span>
     </li>`).join('');
   $('#ukuran').innerHTML = CONFIG.sizes.map((n) => `
     <label class="size"><input type="radio" name="ukuran" value="${n}"><span><b>${n}</b><small>${order.rupiah(n * CONFIG.pricePerDonut)}</small></span></label>`).join('');
@@ -57,14 +66,13 @@ function build() {
     <label class="color"><input type="radio" name="warna" value="${id}"><span><i class="sw sw-${id}"></i>${name}</span></label>`).join('');
   $('#rasa').innerHTML = CONFIG.flavors.map((f) => `
     <li data-id="${esc(f.id)}">
+      ${above(f.id)}
       <span class="rasa-nama">${esc(f.name)}</span>
-      <span class="stepper">
-        <button type="button" data-act="kurang" aria-label="Kurangi ${esc(f.name)}">&minus;</button>
-        <output aria-label="Jumlah ${esc(f.name)}">0</output>
-        <button type="button" data-act="tambah" aria-label="Tambah ${esc(f.name)}">+</button>
-      </span>
+      <span class="stepper">${stepper(f)}</span>
     </li>`).join('');
-  form.outlet.innerHTML = `<option value="">Pilih outlet</option>${CONFIG.outlets.map((o) => `<option>${esc(o)}</option>`).join('')}`;
+  $('#pilih-outlet').innerHTML = CONFIG.outlets.map((o) => `<label><input type="radio" name="outlet" value="${esc(o)}"><span>${esc(o)}</span></label>`).join('');
+  $('#pilih-hari').innerHTML = [...order.nextDates(CONFIG, 4).map((d) => [d, ...order.shortDate(d), order.longDate(d)]), ['lain', 'Tanggal', 'lain', 'Tanggal lain']]
+    .map(([v, a, b, full]) => `<label><input type="radio" name="hari" value="${v}" aria-label="${full}"><span>${a}<b>${b}</b></span></label>`).join('');
   $('#daftar-outlet').innerHTML = CONFIG.outlets.map((o) => `
     <li><h3>${esc(o)}</h3><p>
       <a href="https://www.google.com/maps/search/?api=1&amp;query=${encodeURIComponent(`${o} Malang`)}" target="_blank" rel="noopener">Lihat di Maps</a>
@@ -73,6 +81,10 @@ function build() {
   for (const el of $$('[data-tanggal]')) el.textContent = first;
   $('#catatan-wa').hidden = Boolean(CONFIG.waNumber.replace(/\D/g, ''));
   for (const k of Object.keys(state.form)) form[k].value = state.form[k];
+  if (state.form.tanggal) {
+    form.hari.value = state.form.tanggal;
+    if (!form.hari.value) { form.hari.value = 'lain'; form.tanggal.hidden = false; }
+  }
 }
 
 // ---------- Tampilan ----------
@@ -88,10 +100,30 @@ function notice(text) {
   noticeTimer = setTimeout(() => { noticeTimer = 0; $('#status').textContent = statusText(); }, 3800);
 }
 function showErrors(errors) {
-  for (const k of ['nama', 'outlet', 'tanggal']) {
-    $(`#err-${k}`).textContent = errors[k] || '';
-    form[k].setAttribute('aria-invalid', String(Boolean(errors[k])));
+  for (const [k, sel] of Object.entries(FIELDS)) {
+    const text = tried || touched.has(k) ? errors[k] || '' : '';
+    $(`#err-${k}`).textContent = text;
+    $(sel).toggleAttribute('data-salah', Boolean(text));
   }
+  form.nama.setAttribute('aria-invalid', String(form.nama.closest('.f').querySelector('.err').textContent !== ''));
+}
+// Bar kecil di bawah layar: isi box tetap kelihatan waktu boxnya sendiri tidak ada di layar.
+function renderBar() {
+  const n = order.filled(state), left = state.size - n, inside = seen.builder;
+  const open = n > 0 && state.step !== 'kirim' && (!inside || (phone.matches && state.step === 'isi' && !seen.total));
+  $('#bar').hidden = !open;
+  document.body.classList.toggle('ada-bar', open);
+  if (!open) return;
+  const node = $('#bar-slot'), key = state.slots.join();
+  if (node.dataset.isi !== key) {
+    const old = (node.dataset.isi || '').split(',');
+    node.innerHTML = state.slots.map((id, i) => `<i${id && id !== old[i] ? ' class="baru"' : ''}>${id ? above(id) : ''}</i>`).join('');
+    node.dataset.isi = key;
+  }
+  $('#bar-sisa').textContent = left ? `Kurang ${left} donat` : 'Box penuh';
+  $('#bar-harga').textContent = order.rupiah(n * CONFIG.pricePerDonut);
+  $('#bar-aksi').hidden = inside && left > 0;
+  $('#bar-aksi').textContent = state.step === 'ambil' ? 'Lanjut pesan' : left ? 'Lihat box' : 'Lanjut';
 }
 function render() {
   const n = order.filled(state), c = order.counts(CONFIG, state), full = n === state.size, builder = $('#pesan');
@@ -100,11 +132,20 @@ function render() {
   for (const p of $$('[data-panel]')) p.hidden = p.dataset.panel !== state.step;
   for (const i of $$('#ukuran input')) i.checked = Number(i.value) === state.size;
   for (const i of $$('#warna input')) i.checked = i.value === state.box;
-  for (const li of $$('#rasa li')) {
-    $('output', li).textContent = c[li.dataset.id];
-    $('[data-act="kurang"]', li).disabled = !c[li.dataset.id];
+  for (const li of $$('#rasa li, #daftar-menu li')) {
+    const many = c[li.dataset.id], first = $('[data-tambah]', li);
+    li.dataset.n = many;
+    $('output', li).textContent = many;
     $('[data-act="tambah"]', li).disabled = full;
+    if (first) { first.disabled = full; first.hidden = many > 0; $('.stepper', li).hidden = !many; }
   }
+  for (const b of $$('[data-langkah]')) {
+    const k = STEPS.indexOf(b.dataset.langkah), now = STEPS.indexOf(state.step);
+    b.disabled = k > now && !(k === 1 && full);
+    b.parentNode.dataset.status = k === now ? 'kini' : k < now ? 'lewat' : '';
+    if (k === now) b.setAttribute('aria-current', 'step'); else b.removeAttribute('aria-current');
+  }
+  $('#campur').textContent = n && !full ? 'Isi sisanya otomatis' : 'Isi otomatis';
   $('#campur').disabled = full;
   $('#kosongkan').disabled = !n;
   $('#hitung').textContent = `${n} dari ${state.size} donat`;
@@ -117,11 +158,13 @@ function render() {
   $('#jumlah').textContent = state.qty;
   $('#jumlah-kurang').disabled = state.qty <= 1;
   $('#jumlah-tambah').disabled = state.qty >= CONFIG.maxBoxes;
-  $('#ringkas').textContent = `${state.qty} box isi ${state.size}: ${order.contents(CONFIG, state)}`;
+  $('#ringkas').textContent = `Box ${order.BOX_NAMES[state.box].toLowerCase()} isi ${state.size}`;
+  $('#ringkas-isi').textContent = order.contents(CONFIG, state);
   $('#total').textContent = order.rupiah(order.total(CONFIG, state));
   const errors = order.validate(CONFIG, state), ok = !Object.keys(errors).length;
-  if (tried) showErrors(errors);
+  showErrors(errors);
   $('#kirim').href = ok ? order.waLink(CONFIG, state) : '#pesan';
+  renderBar();
   if (state.step === 'kirim') {
     $('#buka-lagi').href = order.waLink(CONFIG, state);
     $('#ringkas-akhir').textContent = `${state.qty} box isi ${state.size}, ${order.rupiah(order.total(CONFIG, state))}. Diambil ${order.longDate(state.form.tanggal)} di ${state.form.outlet}.`;
@@ -149,7 +192,9 @@ function removeAt(i) {
   state.slots[i] = null;
   commit();
 }
-function go(step) {
+function go(step, push = true) {
+  // Tombol kembali di HP balik ke langkah sebelumnya, bukan keluar dari halaman.
+  if (push && step !== state.step) try { history.pushState({ step }, ''); } catch { /* riwayat tidak tersedia */ }
   state.step = step;
   commit();
   scrollTo($('#pesan'));
@@ -161,7 +206,8 @@ function check() {
   tried = true;
   if (errors.box) { go('isi'); notice(errors.box); return false; }
   showErrors(errors);
-  form[['nama', 'outlet', 'tanggal'].find((k) => errors[k])].focus();
+  const node = $(FIELDS[['outlet', 'tanggal', 'nama'].find((k) => errors[k])]);
+  (node.matches('input') ? node : $('input:checked, input', node)).focus();
   return false;
 }
 function bind() {
@@ -173,23 +219,20 @@ function bind() {
     if (dropped) notice(`${dropped} donat balik ke loyang karena box-nya lebih kecil.`);
   });
   $('#warna').addEventListener('change', (e) => { state.box = e.target.value; commit(); });
-  $('#rasa').addEventListener('click', (e) => {
+  for (const list of [$('#rasa'), $('#daftar-menu')]) list.addEventListener('click', (e) => {
     const b = e.target.closest('button');
     if (!b) return;
-    const { id } = b.closest('li').dataset;
-    if (b.dataset.act === 'tambah') add(id); else removeAt(state.slots.lastIndexOf(id));
-  });
-  $('#daftar-menu').addEventListener('click', (e) => {
-    const b = e.target.closest('[data-tambah]');
-    if (!b) return;
-    if (state.step !== 'isi') state.step = 'isi';
-    scrollTo($('#pesan'));
-    setTimeout(() => add(b.dataset.tambah), calm() ? 0 : 650);
+    const li = b.closest('li'), { id } = li.dataset;
+    state.step = 'isi';
+    if (b.dataset.act === 'kurang') removeAt(state.slots.lastIndexOf(id)); else add(id);
+    // Tombol yang barusan ditekan bisa hilang, jadi fokusnya dipindah ke tombol penggantinya.
+    if (!b.offsetParent || b.disabled) $$('button', li).find((x) => x.offsetParent && !x.disabled)?.focus({ preventScroll: true });
   });
   $('#daftar-outlet').addEventListener('click', (e) => {
     const b = e.target.closest('[data-outlet]');
     if (!b) return;
-    form.outlet.value = state.form.outlet = b.dataset.outlet;
+    state.form.outlet = b.dataset.outlet;
+    form.outlet.value = b.dataset.outlet;
     const full = order.filled(state) === state.size;
     go(full ? 'ambil' : 'isi');
     if (!full) notice(`${b.dataset.outlet} sudah dipilih. Sekarang isi box-nya.`);
@@ -198,11 +241,30 @@ function bind() {
   $('#kosongkan').addEventListener('click', () => { state.slots = state.slots.map(() => null); commit(); });
   $('#lanjut').addEventListener('click', () => go('ambil'));
   for (const b of $$('[data-ubah]')) b.addEventListener('click', () => go('isi'));
+  for (const b of $$('[data-langkah]')) b.addEventListener('click', () => { if (b.dataset.langkah !== state.step) go(b.dataset.langkah); });
+  $('#bar-aksi').addEventListener('click', () => {
+    if (state.step === 'isi' && order.filled(state) === state.size) go('ambil'); else scrollTo($('#pesan'));
+  });
+  const watch = (node, key, margin) => new IntersectionObserver((list) => { seen[key] = list.at(-1).isIntersecting; renderBar(); }, { rootMargin: margin }).observe(node);
+  watch($('#pesan'), 'builder', '-45% 0px -45% 0px');
+  watch($('[data-panel="isi"] .f-total'), 'total', '0px');
+  phone.addEventListener('change', renderBar);
+  try { history.replaceState({ step: state.step }, ''); } catch { /* riwayat tidak tersedia */ }
+  window.addEventListener('popstate', (e) => { if (STEPS.includes(e.state?.step) && e.state.step !== state.step) go(e.state.step, false); });
   $('#jumlah-kurang').addEventListener('click', () => { state.qty = Math.max(1, state.qty - 1); commit(false); });
   $('#jumlah-tambah').addEventListener('click', () => { state.qty = Math.min(CONFIG.maxBoxes, state.qty + 1); commit(false); });
   const read = () => { for (const k of Object.keys(state.form)) state.form[k] = form[k].value; render(); };
-  form.addEventListener('input', read);
-  form.addEventListener('change', read);
+  form.addEventListener('input', (e) => {
+    if (e.target.name === 'hari') {
+      const other = e.target.value === 'lain';
+      form.tanggal.hidden = !other;
+      form.tanggal.value = other ? '' : e.target.value;
+      if (other) form.tanggal.focus();
+    }
+    if (e.target === form.tanggal && form.tanggal.value) touched.add('tanggal');
+    read();
+  });
+  form.nama.addEventListener('blur', () => { if (form.nama.value) { touched.add('nama'); render(); } });
   form.addEventListener('submit', (e) => { e.preventDefault(); if (check()) $('#kirim').focus(); });
   // Tautan WhatsApp dibuka browser sendiri. Di sini datanya cuma dicek dulu.
   $('#kirim').addEventListener('click', (e) => {

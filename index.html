@@ -29,14 +29,13 @@
   <div class="hero-isi wrap" id="atas">
     <h1 aria-label="eat Puffie, feel Happy"><span><small>eat</small> Puffie,</span><span><small>feel</small> Happy</span></h1>
     <p>Susun box donatmu sendiri, pesan dulu, tinggal ambil di outlet.</p>
-    <a class="btn" href="#pesan">Susun box-mu</a>
+    <div class="hero-aksi"><a class="btn" href="#pesan">Susun box-mu</a><span id="harga-mulai"></span></div>
   </div>
 </header>
 
 <main>
   <section class="menu wrap" id="menu" aria-labelledby="judul-menu">
-    <h2 id="judul-menu">Delapan rasa, campur sesukamu</h2>
-    <p class="harga-menu" id="harga-menu"></p>
+    <div class="menu-atas"><h2 id="judul-menu">Delapan rasa, campur sesukamu</h2><p class="harga-menu" id="harga-menu"></p></div>
     <ul id="daftar-menu"></ul>
   </section>
 
@@ -47,43 +46,51 @@
         <div id="cadangan" hidden></div>
       </div>
 
-      <div class="panel" data-panel="isi">
-        <h2 tabindex="-1">Susun box-mu</h2>
-        <fieldset class="f-ukuran"><legend>Isi berapa?</legend><div id="ukuran"></div></fieldset>
-        <div class="f-rasa">
-          <p class="status" id="status" role="status"></p>
-          <ul id="rasa"></ul>
-          <p class="cepat"><button type="button" class="link" id="campur">Campur rata</button><button type="button" class="link" id="kosongkan">Kosongkan</button></p>
-        </div>
-        <fieldset class="f-warna"><legend>Warna box</legend><div id="warna"></div></fieldset>
-        <div class="f-total">
-          <p class="jumlah"><span id="hitung"></span><b id="harga"></b></p>
-          <button type="button" class="btn btn-penuh" id="lanjut"></button>
-        </div>
-      </div>
+      <div class="sisi">
+        <ol class="langkah" aria-label="Langkah pesan">
+          <li><button type="button" data-langkah="isi">Isi box</button></li>
+          <li><button type="button" data-langkah="ambil">Ambil</button></li>
+          <li><button type="button" data-langkah="kirim">Kirim</button></li>
+        </ol>
 
-      <div class="panel" data-panel="ambil" hidden>
-        <button type="button" class="link" data-ubah>Ubah isi box</button>
-        <h2 tabindex="-1">Mau diambil di mana?</h2>
-        <form id="form" novalidate>
-          <p class="f"><label for="nama">Nama</label><input id="nama" name="nama" type="text" autocomplete="name" maxlength="60" aria-describedby="err-nama"><span class="err" id="err-nama"></span></p>
-          <p class="f"><label for="f-outlet">Outlet</label><select id="f-outlet" name="outlet" aria-describedby="err-outlet"></select><span class="err" id="err-outlet"></span></p>
-          <p class="f"><label for="tanggal">Tanggal ambil</label><input id="tanggal" name="tanggal" type="date" aria-describedby="hint-tanggal err-tanggal"><span class="hint" id="hint-tanggal">Paling cepat <span data-tanggal></span></span><span class="err" id="err-tanggal"></span></p>
-          <div class="f"><span class="label" id="l-jumlah">Jumlah box</span><div class="stepper" role="group" aria-labelledby="l-jumlah"><button type="button" id="jumlah-kurang" aria-label="Kurangi jumlah box">&minus;</button><output id="jumlah">1</output><button type="button" id="jumlah-tambah" aria-label="Tambah jumlah box">+</button></div></div>
-          <p class="f lebar"><label for="catatan">Catatan, kalau ada</label><textarea id="catatan" name="catatan" rows="2" maxlength="300"></textarea></p>
-        </form>
-        <div class="f-total">
-          <p class="jumlah"><span id="ringkas"></span><b id="total"></b></p>
-          <a class="btn btn-penuh" id="kirim" href="#pesan" target="_blank" rel="noopener">Kirim lewat WhatsApp</a>
-          <button type="button" class="link tengah" id="salin">Salin teks pesanan</button>
+        <div class="panel" data-panel="isi">
+          <h2 tabindex="-1">Susun box-mu</h2>
+          <fieldset class="f-ukuran"><legend>Isi berapa?</legend><div id="ukuran"></div></fieldset>
+          <div class="f-warna" role="radiogroup" aria-labelledby="l-warna"><span class="label" id="l-warna">Warna box</span><div id="warna"></div></div>
+          <div class="f-rasa">
+            <p class="status" id="status" role="status"></p>
+            <ul id="rasa"></ul>
+            <p class="cepat"><button type="button" class="btn btn-garis btn-small" id="campur"></button><button type="button" class="link" id="kosongkan">Kosongkan</button></p>
+          </div>
+          <div class="f-total">
+            <p class="jumlah"><span id="hitung"></span><b id="harga"></b></p>
+            <button type="button" class="btn btn-penuh" id="lanjut"></button>
+          </div>
         </div>
-      </div>
 
-      <div class="panel" data-panel="kirim" hidden>
-        <h2 tabindex="-1">Tinggal tekan kirim</h2>
-        <p>Pesananmu sudah ditulis di WhatsApp. Pesanan baru masuk setelah kamu tekan kirim di sana dan kami balas.</p>
-        <p class="tebal" id="ringkas-akhir"></p>
-        <p class="aksi"><a class="btn" id="buka-lagi" href="#pesan" target="_blank" rel="noopener">Buka WhatsApp lagi</a><button type="button" class="btn btn-garis" data-ubah>Ubah pesanan</button></p>
+        <div class="panel" data-panel="ambil" hidden>
+          <h2 tabindex="-1">Ambil di mana?</h2>
+          <form id="form" novalidate>
+            <fieldset class="f" id="f-outlet" aria-describedby="err-outlet"><legend>Outlet</legend><div class="pilihan pilihan-outlet" id="pilih-outlet"></div><span class="err" id="err-outlet"></span></fieldset>
+            <fieldset class="f" id="f-tanggal" aria-describedby="err-tanggal"><legend>Tanggal ambil</legend><div class="pilihan pilihan-hari" id="pilih-hari"></div>
+              <input id="tanggal" name="tanggal" type="date" aria-label="Tanggal lain" aria-describedby="err-tanggal" hidden><span class="err" id="err-tanggal"></span></fieldset>
+            <p class="f"><label for="nama">Nama pengambil</label><input id="nama" name="nama" type="text" autocomplete="name" autocapitalize="words" enterkeyhint="done" maxlength="60" aria-describedby="err-nama"><span class="err" id="err-nama"></span></p>
+            <p class="f"><label for="catatan">Catatan, kalau ada</label><textarea id="catatan" name="catatan" rows="1" maxlength="300"></textarea></p>
+          </form>
+          <div class="f-total">
+            <div class="ringkas"><p><b id="ringkas"></b><span id="ringkas-isi"></span></p><button type="button" class="link" data-ubah>Ubah isi</button></div>
+            <div class="jumlah"><div class="stepper" role="group" aria-label="Jumlah box"><button type="button" id="jumlah-kurang" aria-label="Kurangi jumlah box">&minus;</button><output id="jumlah">1</output><button type="button" id="jumlah-tambah" aria-label="Tambah jumlah box">+</button><span class="satuan">box</span></div><b id="total"></b></div>
+            <a class="btn btn-penuh" id="kirim" href="#pesan" target="_blank" rel="noopener">Kirim lewat WhatsApp</a>
+            <button type="button" class="link tengah" id="salin">Salin teks pesanan</button>
+          </div>
+        </div>
+
+        <div class="panel" data-panel="kirim" hidden>
+          <h2 tabindex="-1">Tinggal tekan kirim</h2>
+          <p>Pesananmu sudah ditulis di WhatsApp. Pesanan baru masuk setelah kamu tekan kirim di sana dan kami balas.</p>
+          <p class="tebal" id="ringkas-akhir"></p>
+          <p class="aksi"><a class="btn" id="buka-lagi" href="#pesan" target="_blank" rel="noopener">Buka WhatsApp lagi</a><button type="button" class="btn btn-garis" data-ubah>Ubah pesanan</button></p>
+        </div>
       </div>
     </div>
   </section>
@@ -108,9 +115,15 @@
   <div class="wrap">
     <svg class="kaki-maskot" role="img" aria-label="Maskot Puffie Club, donat bersayap"><use href="#logo-maskot"/></svg>
     <svg class="kaki-nama" role="img" aria-label="Puffie Club"><use href="#logo-nama"/></svg>
+    <nav class="kaki-nav" aria-label="Kaki halaman"><a href="#menu">Menu</a><a href="#pesan">Susun box</a><a href="#outlet">Outlet</a><a href="#tanya">Tanya jawab</a></nav>
     <p class="contoh">Halaman contoh. Rasa, harga, outlet, dan tanggal buka belum final, dan foto donatnya gambar komputer.<span id="catatan-wa"> Nomor WhatsApp toko belum diisi, jadi WhatsApp akan minta kamu pilih kontak sendiri.</span></p>
   </div>
 </footer>
+
+<div class="bar" id="bar" role="region" aria-label="Isi box sementara" hidden>
+  <div><div class="bar-slot" id="bar-slot" aria-hidden="true"></div><p><b id="bar-sisa"></b> <span id="bar-harga"></span></p></div>
+  <button type="button" class="btn btn-small" id="bar-aksi"></button>
+</div>
 <script type="module" src="./src/app.js"></script>
 </body>
 </html>

@@ -43,3 +43,8 @@ test('tautan WhatsApp membawa isi pesanan dan nomor tanpa spasi', () => {
   assert.equal(url.pathname, '/62812000');
   for (const part of ['2 box isi 3, box krem', '1 Cokelat, 2 Krim Susu', 'Total 6 donat, Rp108.000', 'Nama: Sari', 'Catatan: tolong & dipisah']) assert.ok(text.includes(part), part);
 });
+
+test('pilihan tanggal cepat mulai dari tanggal paling awal dan melewati akhir bulan', () => {
+  assert.deepEqual(o.nextDates(config, 3, now), ['2027-02-01', '2027-02-02', '2027-02-03']);
+  assert.deepEqual(o.nextDates(config, 3, new Date(2027, 1, 26, 8)), ['2027-02-27', '2027-02-28', '2027-03-01']);
+});

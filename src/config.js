@@ -11,8 +11,8 @@ export const CONFIG = {
 
   // `id` harus sama dengan nama di scripts/donat/peta.py. Teksnya CONTOH.
   flavors: [
-    { id: 'klasik-dancow', name: 'Klasik Dancow', text: 'Donat klasik, ditabur tebal susu Dancow.' },
-    { id: 'klasik-oreo', name: 'Klasik Oreo', text: 'Donat klasik, dibalur remah Oreo.' },
+    { id: 'klasik-dancow', name: 'Klasik Dancow', text: 'Donat polos, tabur susu Dancow.' },
+    { id: 'klasik-oreo', name: 'Klasik Oreo', text: 'Donat polos, balur remah Oreo.' },
     { id: 'matcha', name: 'Matcha', text: 'Glaze matcha, garis cokelat putih.' },
     { id: 'almond', name: 'Almond', text: 'Glaze karamel, irisan almond.' },
     { id: 'ube', name: 'Ube', text: 'Glaze ubi ungu, remah ungu.' },

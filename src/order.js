@@ -19,6 +19,16 @@ export function firstDate(config, now = new Date()) {
   return tomorrow > config.openDate ? tomorrow : config.openDate;
 }
 
+// Beberapa tanggal ambil paling dekat, buat tombol pilihan cepat.
+export function nextDates(config, n, now) {
+  const d = readDate(firstDate(config, now));
+  return Array.from({ length: n }, (_, i) => isoDate(new Date(d.getFullYear(), d.getMonth(), d.getDate() + i)));
+}
+export const shortDate = (iso) => {
+  const d = readDate(iso);
+  return [d.toLocaleDateString('id-ID', { weekday: 'short' }), d.toLocaleDateString('id-ID', { day: 'numeric', month: 'short' })];
+};
+
 export const filled = (o) => o.slots.filter(Boolean).length;
 export const counts = (config, o) => Object.fromEntries(config.flavors.map((f) => [f.id, o.slots.filter((s) => s === f.id).length]));
 export const total = (config, o) => filled(o) * config.pricePerDonut * o.qty;
