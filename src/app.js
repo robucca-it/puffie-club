@@ -1,6 +1,7 @@
 import { CONFIG } from './config.js';
 import * as order from './order.js';
 import { loadThree } from './load-three.js';
+import { retry } from './retry.js';
 
 const STORE_KEY = 'puffie-box-v2';
 const FULL_TEXT = 'Box-nya sudah penuh. Keluarkan satu donat, atau pilih box yang lebih besar.';
@@ -230,7 +231,7 @@ function createPhotoView() {
 
 async function openView() {
   try {
-    const [THREE, { createScene }] = await Promise.all([loadThree(), import('./scene.js')]);
+    const [THREE, { createScene }] = await Promise.all([retry(loadThree), retry(() => import('./scene.js'))]);
     view = await createScene(THREE, {
       canvas: $('#kanvas'),
       flavors: CONFIG.flavors,
@@ -247,7 +248,20 @@ async function openView() {
   if (new URLSearchParams(location.search).has('debug')) window.puffie = { view, state };
 }
 
+// Gambar yang gagal dimuat dicoba lagi sampai tiga kali.
+function watchImages() {
+  const again = (img) => {
+    const n = Number(img.dataset.coba || 0);
+    if (n >= 3) return;
+    img.dataset.coba = n + 1;
+    setTimeout(() => { img.src = img.getAttribute('src'); }, 800 * 2 ** n);
+  };
+  document.addEventListener('error', (e) => { if (e.target instanceof HTMLImageElement) again(e.target); }, true);
+  for (const img of document.images) if (img.complete && !img.naturalWidth) again(img);
+}
+
 function start(data) {
+  watchImages();
   restore(data || {});
   build();
   bind();

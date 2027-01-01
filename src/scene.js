@@ -2,6 +2,7 @@
 // Satuan milimeter. Di dalam `world`: x ke kanan, y ke belakang, z ke atas.
 import { BOX, buildBox } from './box.js';
 import { loadDonutKit } from './donut.js';
+import { retry } from './retry.js';
 
 const DEG = Math.PI / 180;
 const INK = { krem: { out: '#F5E9D4', in: '#5B0F1A', shadow: '#1E0308', shade: 0.62 }, maroon: { out: '#5B0F1A', in: '#F5E9D4', shadow: '#5A3320', shade: 0.42 } };
@@ -300,7 +301,7 @@ export async function createScene(THREE, { canvas, flavors, onChange, onNotice }
   const loader = new THREE.TextureLoader(), cache = new Map();
   function texture(file, srgb) {
     if (!cache.has(file)) {
-      cache.set(file, loader.loadAsync(new URL(`img/${file}`, document.baseURI).href).then((t) => {
+      cache.set(file, retry(() => loader.loadAsync(new URL(`img/${file}`, document.baseURI).href)).then((t) => {
         if (srgb) t.colorSpace = THREE.SRGBColorSpace;
         t.anisotropy = maxAniso;
         return t;

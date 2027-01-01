@@ -1,13 +1,17 @@
 // Donat 3D dari peta permukaan yang dibuat scripts/donat/peta.py.
 // Bentuk dasarnya torus (u keliling, v penampang) dengan tinggi dari kisi kasar; detail halusnya dari normal map.
 
+import { retry } from './retry.js';
+
 export async function loadDonutKit(THREE, flavors, maxAniso) {
-  const res = await fetch(new URL('data/donat.json', document.baseURI));
-  if (!res.ok) throw new Error('Data donat gagal dimuat.');
-  const data = await res.json();
+  const data = await retry(async () => {
+    const res = await fetch(new URL('data/donat.json', document.baseURI));
+    if (!res.ok) throw new Error('Data donat gagal dimuat.');
+    return res.json();
+  });
   const loader = new THREE.TextureLoader();
   const load = async (file, srgb) => {
-    const t = await loader.loadAsync(new URL(`img/${file}`, document.baseURI).href);
+    const t = await retry(() => loader.loadAsync(new URL(`img/${file}`, document.baseURI).href));
     if (srgb) t.colorSpace = THREE.SRGBColorSpace;
     t.wrapS = t.wrapT = THREE.RepeatWrapping;
     t.anisotropy = maxAniso;
