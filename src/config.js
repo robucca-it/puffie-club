@@ -9,16 +9,16 @@ export const CONFIG = {
   maxBoxes: 10, // CONTOH
   sizes: [3, 6, 9],
 
-  // `id` harus sama dengan nama di scripts/donat/peta.py. Teksnya CONTOH.
+  // `id` harus sama dengan nama di scripts/donat/peta.py.
   flavors: [
-    { id: 'klasik-dancow', name: 'Klasik Dancow', text: 'Donat polos, tabur susu Dancow.' },
-    { id: 'klasik-oreo', name: 'Klasik Oreo', text: 'Donat polos, balur remah Oreo.' },
-    { id: 'matcha', name: 'Matcha', text: 'Glaze matcha, garis cokelat putih.' },
-    { id: 'almond', name: 'Almond', text: 'Glaze karamel, irisan almond.' },
-    { id: 'ube', name: 'Ube', text: 'Glaze ubi ungu, remah ungu.' },
-    { id: 'chocomint', name: 'Chocomint', text: 'Glaze mint, garis dan remah cokelat.' },
-    { id: 'pistachio', name: 'Pistachio', text: 'Glaze pistachio, cacahan kacangnya.' },
-    { id: 'oreo', name: 'Oreo', text: 'Glaze krim putih, potongan Oreo.' },
+    { id: 'klasik-dancow', name: 'Klasik Dancow' },
+    { id: 'klasik-oreo', name: 'Klasik Oreo' },
+    { id: 'matcha', name: 'Matcha' },
+    { id: 'almond', name: 'Almond' },
+    { id: 'ube', name: 'Ube' },
+    { id: 'chocomint', name: 'Chocomint' },
+    { id: 'pistachio', name: 'Pistachio' },
+    { id: 'oreo', name: 'Oreo' },
   ],
 
   // CONTOH

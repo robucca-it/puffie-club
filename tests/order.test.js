@@ -5,7 +5,7 @@ import * as o from '../src/order.js';
 
 const flavors = ['cokelat', 'krim', 'kopi'].map((id, i) => ({ id, name: ['Cokelat', 'Krim Susu', 'Kopi Susu'][i] }));
 const config = { ...CONFIG, flavors, waNumber: '62 812-000', pricePerDonut: 18000, openDate: '2027-02-01', maxBoxes: 10 };
-const make = (over = {}) => ({ size: 3, box: 'krem', slots: ['cokelat', 'krim', 'krim'], qty: 2, form: { nama: 'Sari', outlet: config.outlets[0], tanggal: '2027-02-05', catatan: '' }, ...over });
+const make = (over = {}) => ({ size: 3, box: 'krem', slots: ['cokelat', 'krim', 'krim'], qty: 2, form: { nama: 'Sari', outlet: config.outlets[0], tanggal: '2027-02-05' }, ...over });
 const now = new Date(2027, 0, 1, 23, 30);
 
 test('sebelum buka, paling cepat diambil di tanggal buka', () => assert.equal(o.firstDate(config, now), '2027-02-01'));
@@ -34,14 +34,14 @@ test('ganti ukuran mempertahankan posisi donat', () => {
 });
 test('pesanan lengkap lolos, yang kurang ditolak per isian', () => {
   assert.deepEqual(o.validate(config, make(), now), {});
-  const bad = o.validate(config, make({ slots: ['kopi', null, null], form: { nama: ' ', outlet: 'Lain', tanggal: '2027-01-20', catatan: '' } }), now);
+  const bad = o.validate(config, make({ slots: ['kopi', null, null], form: { nama: ' ', outlet: 'Lain', tanggal: '2027-01-20' } }), now);
   assert.deepEqual(Object.keys(bad).sort(), ['box', 'nama', 'outlet', 'tanggal']);
 });
 test('tautan WhatsApp membawa isi pesanan dan nomor tanpa spasi', () => {
-  const url = new URL(o.waLink(config, make({ form: { ...make().form, catatan: 'tolong & dipisah' } })));
+  const url = new URL(o.waLink(config, make({ form: { ...make().form, nama: 'Sari & Budi' } })));
   const text = url.searchParams.get('text');
   assert.equal(url.pathname, '/62812000');
-  for (const part of ['2 box isi 3, box krem', '1 Cokelat, 2 Krim Susu', 'Total 6 donat, Rp108.000', 'Nama: Sari', 'Catatan: tolong & dipisah']) assert.ok(text.includes(part), part);
+  for (const part of ['2 box isi 3, box krem', '1 Cokelat, 2 Krim Susu', 'Total 6 donat, Rp108.000', 'Nama: Sari & Budi']) assert.ok(text.includes(part), part);
 });
 
 test('pilihan tanggal cepat mulai dari tanggal paling awal dan melewati akhir bulan', () => {

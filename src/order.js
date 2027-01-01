@@ -64,7 +64,7 @@ export function validate(config, o, now) {
 }
 
 export function orderText(config, o) {
-  const lines = [
+  return [
     'Halo Puffie Club, aku mau pre-order.',
     '',
     `${o.qty} box isi ${o.size}, box ${BOX_NAMES[o.box].toLowerCase()}`,
@@ -74,9 +74,7 @@ export function orderText(config, o) {
     `Nama: ${o.form.nama.trim()}`,
     `Ambil di: ${o.form.outlet}`,
     `Tanggal ambil: ${longDate(o.form.tanggal)}`,
-  ];
-  if (o.form.catatan.trim()) lines.push(`Catatan: ${o.form.catatan.trim()}`);
-  return lines.join('\n');
+  ].join('\n');
 }
 
 export const waLink = (config, o) => `https://wa.me/${config.waNumber.replace(/\D/g, '')}?text=${encodeURIComponent(orderText(config, o))}`;

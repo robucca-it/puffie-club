@@ -5,28 +5,23 @@ import { retry } from './retry.js';
 
 const STORE_KEY = 'puffie-box-v2';
 const FULL_TEXT = 'Box-nya sudah penuh. Keluarkan satu donat, atau pilih box yang lebih besar.';
-const ANGKA = ['', 'Satu', 'Dua', 'Tiga', 'Empat', 'Lima', 'Enam', 'Tujuh', 'Delapan', 'Sembilan', 'Sepuluh'];
 const $ = (sel, root = document) => root.querySelector(sel);
 const $$ = (sel, root = document) => [...root.querySelectorAll(sel)];
 const esc = (text) => String(text).replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
 const photo = (f) => `img/foto-${f.id}.webp`;
-const above = (id) => `<img src="img/atas-${esc(id)}.webp" alt="" width="48" height="48">`;
 const stepper = (f) => `<button type="button" data-act="kurang" aria-label="Kurangi ${esc(f.name)}">&minus;</button><output aria-label="Jumlah ${esc(f.name)}">0</output><button type="button" data-act="tambah" aria-label="Tambah ${esc(f.name)}">+</button>`;
 const calm = () => window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 const scrollTo = (node) => node.scrollIntoView({ behavior: calm() ? 'auto' : 'smooth', block: 'start' });
 
-const state = { size: 6, box: 'krem', slots: Array(6).fill(null), qty: 1, step: 'isi', form: { nama: '', outlet: '', tanggal: '', catatan: '' } };
+const state = { size: 6, box: 'krem', slots: Array(6).fill(null), qty: 1, step: 'isi', form: { nama: '', outlet: '', tanggal: '' } };
 const STEPS = ['isi', 'ambil', 'kirim'];
 const FIELDS = { nama: '#nama', outlet: '#f-outlet', tanggal: '#f-tanggal' };
 const form = $('#form');
-const phone = window.matchMedia('(max-width: 959px)');
-const seen = { builder: false, total: false }; // bagian yang sedang kelihatan di layar
+let boxSeen = false; // bagian susun box sedang kelihatan di layar
 const touched = new Set(); // kolom yang sudah pernah diisi lalu ditinggal
 let view = null;
 let noticeTimer = 0;
 let tried = false;
-let before = {};
-let added = ''; // rasa yang barusan masuk, disebut di teks status
 
 // ---------- Simpan dan pulihkan: di perangkat cuma isi box, bukan data diri ----------
 function restore(data) {
@@ -48,35 +43,23 @@ function save() {
 // ---------- Isi halaman dari config ----------
 function build() {
   const price = order.rupiah(CONFIG.pricePerDonut), first = order.longDate(order.firstDate(CONFIG));
-  const count = ANGKA[CONFIG.flavors.length] || CONFIG.flavors.length;
-  $('#judul-menu').textContent = `${count} rasa, campur sesukamu`;
-  $('#harga-menu').textContent = `Semua rasa ${price} per donat.`;
-  $('#harga-mulai').textContent = `Isi ${CONFIG.sizes[0]} mulai ${order.rupiah(CONFIG.sizes[0] * CONFIG.pricePerDonut)}`;
+  $('#harga-menu').textContent = `${price} per donat`;
   $('#daftar-menu').innerHTML = CONFIG.flavors.map((f) => `
     <li class="item" data-id="${esc(f.id)}">
       <img src="${photo(f)}" alt="Donat ${esc(f.name)}" width="760" height="580" loading="lazy">
       <h3>${esc(f.name)}</h3>
-      <p>${esc(f.text)}</p>
-      <button type="button" class="btn btn-small" data-tambah aria-label="Tambah ${esc(f.name)} ke box">Tambah</button>
+      <button type="button" class="plus" data-tambah aria-label="Tambah ${esc(f.name)} ke box">+</button>
       <span class="stepper" hidden>${stepper(f)}</span>
     </li>`).join('');
   $('#ukuran').innerHTML = CONFIG.sizes.map((n) => `
-    <label class="size"><input type="radio" name="ukuran" value="${n}"><span><b>${n}</b><small>${order.rupiah(n * CONFIG.pricePerDonut)}</small></span></label>`).join('');
+    <label class="size"><input type="radio" name="ukuran" value="${n}"><span>${n}</span></label>`).join('');
   $('#warna').innerHTML = Object.entries(order.BOX_NAMES).map(([id, name]) => `
-    <label class="color"><input type="radio" name="warna" value="${id}"><span><i class="sw sw-${id}"></i>${name}</span></label>`).join('');
-  $('#rasa').innerHTML = CONFIG.flavors.map((f) => `
-    <li data-id="${esc(f.id)}">
-      ${above(f.id)}
-      <span class="rasa-nama">${esc(f.name)}</span>
-      <span class="stepper">${stepper(f)}</span>
-    </li>`).join('');
+    <label class="color"><input type="radio" name="warna" value="${id}" aria-label="${name}"><span class="sw-${id}"></span></label>`).join('');
   $('#pilih-outlet').innerHTML = CONFIG.outlets.map((o) => `<label><input type="radio" name="outlet" value="${esc(o)}"><span>${esc(o)}</span></label>`).join('');
-  $('#pilih-hari').innerHTML = [...order.nextDates(CONFIG, 4).map((d) => [d, ...order.shortDate(d), order.longDate(d)]), ['lain', 'Tanggal', 'lain', 'Tanggal lain']]
+  $('#pilih-hari').innerHTML = [...order.nextDates(CONFIG, 3).map((d) => [d, ...order.shortDate(d), order.longDate(d)]), ['lain', 'Tanggal', 'lain', 'Tanggal lain']]
     .map(([v, a, b, full]) => `<label><input type="radio" name="hari" value="${v}" aria-label="${full}"><span>${a}<b>${b}</b></span></label>`).join('');
   $('#daftar-outlet').innerHTML = CONFIG.outlets.map((o) => `
-    <li><h3>${esc(o)}</h3><p>
-      <a href="https://www.google.com/maps/search/?api=1&amp;query=${encodeURIComponent(`${o} Malang`)}" target="_blank" rel="noopener">Lihat di Maps</a>
-      <button type="button" class="btn btn-small" data-outlet="${esc(o)}">Ambil di sini</button></p></li>`).join('');
+    <li><h3>${esc(o)}</h3><a href="https://www.google.com/maps/search/?api=1&amp;query=${encodeURIComponent(`${o} Malang`)}" target="_blank" rel="noopener" aria-label="Lihat ${esc(o)} di Maps">Lihat di Maps</a></li>`).join('');
   form.tanggal.min = order.firstDate(CONFIG);
   for (const el of $$('[data-tanggal]')) el.textContent = first;
   $('#catatan-wa').hidden = Boolean(CONFIG.waNumber.replace(/\D/g, ''));
@@ -89,10 +72,8 @@ function build() {
 
 // ---------- Tampilan ----------
 function statusText() {
-  const left = state.size - order.filled(state);
   if (!view) return 'Menyiapkan box…';
-  if (left === state.size) return view.kind === 'foto' ? 'Ketuk donat di bawah buat masuk ke box.' : 'Seret donat ke box, atau ketuk saja.';
-  return `${added ? `${added} masuk. ` : ''}${left ? `Kurang ${left} donat lagi.` : 'Box-nya penuh, siap dipesan.'}`;
+  return order.contents(CONFIG, state) || 'Ketuk donat buat masuk ke box.';
 }
 function notice(text) {
   $('#status').textContent = text;
@@ -107,23 +88,11 @@ function showErrors(errors) {
   }
   form.nama.setAttribute('aria-invalid', String(form.nama.closest('.f').querySelector('.err').textContent !== ''));
 }
-// Bar kecil di bawah layar: isi box tetap kelihatan waktu boxnya sendiri tidak ada di layar.
+// Tombol melayang: jalan pintas ke box waktu boxnya sendiri tidak ada di layar.
 function renderBar() {
-  const n = order.filled(state), left = state.size - n, inside = seen.builder;
-  const open = n > 0 && state.step !== 'kirim' && (!inside || (phone.matches && state.step === 'isi' && !seen.total));
-  $('#bar').hidden = !open;
-  document.body.classList.toggle('ada-bar', open);
-  if (!open) return;
-  const node = $('#bar-slot'), key = state.slots.join();
-  if (node.dataset.isi !== key) {
-    const old = (node.dataset.isi || '').split(',');
-    node.innerHTML = state.slots.map((id, i) => `<i${id && id !== old[i] ? ' class="baru"' : ''}>${id ? above(id) : ''}</i>`).join('');
-    node.dataset.isi = key;
-  }
-  $('#bar-sisa').textContent = left ? `Kurang ${left} donat` : 'Box penuh';
-  $('#bar-harga').textContent = order.rupiah(n * CONFIG.pricePerDonut);
-  $('#bar-aksi').hidden = inside && left > 0;
-  $('#bar-aksi').textContent = state.step === 'ambil' ? 'Lanjut pesan' : left ? 'Lihat box' : 'Lanjut';
+  const n = order.filled(state), node = $('#bar');
+  node.hidden = !(n > 0 && state.step !== 'kirim' && !boxSeen);
+  node.textContent = n === state.size ? 'Box penuh, lanjut' : `Lihat box, ${n} dari ${state.size}`;
 }
 function render() {
   const n = order.filled(state), c = order.counts(CONFIG, state), full = n === state.size, builder = $('#pesan');
@@ -132,34 +101,26 @@ function render() {
   for (const p of $$('[data-panel]')) p.hidden = p.dataset.panel !== state.step;
   for (const i of $$('#ukuran input')) i.checked = Number(i.value) === state.size;
   for (const i of $$('#warna input')) i.checked = i.value === state.box;
-  for (const li of $$('#rasa li, #daftar-menu li')) {
+  for (const li of $$('#daftar-menu li')) {
     const many = c[li.dataset.id], first = $('[data-tambah]', li);
-    li.dataset.n = many;
     $('output', li).textContent = many;
     $('[data-act="tambah"]', li).disabled = full;
-    if (first) { first.disabled = full; first.hidden = many > 0; $('.stepper', li).hidden = !many; }
+    first.disabled = full;
+    first.hidden = many > 0;
+    $('.stepper', li).hidden = !many;
   }
-  for (const b of $$('[data-langkah]')) {
-    const k = STEPS.indexOf(b.dataset.langkah), now = STEPS.indexOf(state.step);
-    b.disabled = k > now && !(k === 1 && full);
-    b.parentNode.dataset.status = k === now ? 'kini' : k < now ? 'lewat' : '';
-    if (k === now) b.setAttribute('aria-current', 'step'); else b.removeAttribute('aria-current');
-  }
-  $('#campur').textContent = n && !full ? 'Isi sisanya otomatis' : 'Isi otomatis';
   $('#campur').disabled = full;
   $('#kosongkan').disabled = !n;
-  $('#hitung').textContent = `${n} dari ${state.size} donat`;
-  $('#harga').textContent = order.rupiah(n * CONFIG.pricePerDonut);
+  $('#harga').textContent = order.rupiah(state.size * CONFIG.pricePerDonut);
   $('#lanjut').disabled = !full;
-  $('#lanjut').textContent = full ? 'Lanjut pilih outlet' : `Kurang ${state.size - n} donat lagi`;
+  $('#lanjut').textContent = full ? 'Lanjut' : `Kurang ${state.size - n} donat`;
   if (!noticeTimer) $('#status').textContent = statusText();
   $('#kanvas').setAttribute('aria-label', `Box isi ${state.size} warna ${order.BOX_NAMES[state.box].toLowerCase()}: ${order.contents(CONFIG, state) || 'masih kosong'}.`);
 
   $('#jumlah').textContent = state.qty;
   $('#jumlah-kurang').disabled = state.qty <= 1;
   $('#jumlah-tambah').disabled = state.qty >= CONFIG.maxBoxes;
-  $('#ringkas').textContent = `Box ${order.BOX_NAMES[state.box].toLowerCase()} isi ${state.size}`;
-  $('#ringkas-isi').textContent = order.contents(CONFIG, state);
+  $('#ringkas').textContent = order.contents(CONFIG, state);
   $('#total').textContent = order.rupiah(order.total(CONFIG, state));
   const errors = order.validate(CONFIG, state), ok = !Object.keys(errors).length;
   showErrors(errors);
@@ -171,9 +132,6 @@ function render() {
   }
 }
 function commit(sync = true) {
-  const now = order.counts(CONFIG, state), more = CONFIG.flavors.filter((f) => now[f.id] > (before[f.id] || 0));
-  added = more.length === 1 ? more[0].name : '';
-  before = now;
   render();
   if (sync) view?.set(state);
   save();
@@ -219,7 +177,7 @@ function bind() {
     if (dropped) notice(`${dropped} donat balik ke loyang karena box-nya lebih kecil.`);
   });
   $('#warna').addEventListener('change', (e) => { state.box = e.target.value; commit(); });
-  for (const list of [$('#rasa'), $('#daftar-menu')]) list.addEventListener('click', (e) => {
+  $('#daftar-menu').addEventListener('click', (e) => {
     const b = e.target.closest('button');
     if (!b) return;
     const li = b.closest('li'), { id } = li.dataset;
@@ -228,27 +186,14 @@ function bind() {
     // Tombol yang barusan ditekan bisa hilang, jadi fokusnya dipindah ke tombol penggantinya.
     if (!b.offsetParent || b.disabled) $$('button', li).find((x) => x.offsetParent && !x.disabled)?.focus({ preventScroll: true });
   });
-  $('#daftar-outlet').addEventListener('click', (e) => {
-    const b = e.target.closest('[data-outlet]');
-    if (!b) return;
-    state.form.outlet = b.dataset.outlet;
-    form.outlet.value = b.dataset.outlet;
-    const full = order.filled(state) === state.size;
-    go(full ? 'ambil' : 'isi');
-    if (!full) notice(`${b.dataset.outlet} sudah dipilih. Sekarang isi box-nya.`);
-  });
   $('#campur').addEventListener('click', () => { state.slots = order.fillEven(CONFIG, state); commit(); });
   $('#kosongkan').addEventListener('click', () => { state.slots = state.slots.map(() => null); commit(); });
   $('#lanjut').addEventListener('click', () => go('ambil'));
   for (const b of $$('[data-ubah]')) b.addEventListener('click', () => go('isi'));
-  for (const b of $$('[data-langkah]')) b.addEventListener('click', () => { if (b.dataset.langkah !== state.step) go(b.dataset.langkah); });
-  $('#bar-aksi').addEventListener('click', () => {
+  $('#bar').addEventListener('click', () => {
     if (state.step === 'isi' && order.filled(state) === state.size) go('ambil'); else scrollTo($('#pesan'));
   });
-  const watch = (node, key, margin) => new IntersectionObserver((list) => { seen[key] = list.at(-1).isIntersecting; renderBar(); }, { rootMargin: margin }).observe(node);
-  watch($('#pesan'), 'builder', '-45% 0px -45% 0px');
-  watch($('[data-panel="isi"] .f-total'), 'total', '0px');
-  phone.addEventListener('change', renderBar);
+  new IntersectionObserver((list) => { boxSeen = list.at(-1).isIntersecting; renderBar(); }, { rootMargin: '-45% 0px -45% 0px' }).observe($('#pesan'));
   try { history.replaceState({ step: state.step }, ''); } catch { /* riwayat tidak tersedia */ }
   window.addEventListener('popstate', (e) => { if (STEPS.includes(e.state?.step) && e.state.step !== state.step) go(e.state.step, false); });
   $('#jumlah-kurang').addEventListener('click', () => { state.qty = Math.max(1, state.qty - 1); commit(false); });
@@ -335,7 +280,6 @@ function start(data) {
   watchImages();
   restore(data || {});
   build();
-  before = order.counts(CONFIG, state);
   bind();
   render();
   openView();
