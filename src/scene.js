@@ -6,15 +6,15 @@ import { retry } from './retry.js';
 
 const DEG = Math.PI / 180;
 const INK = { krem: { out: '#F5E9D4', in: '#5B0F1A', shadow: '#1E0308', shade: 0.62 }, maroon: { out: '#5B0F1A', in: '#F5E9D4', shadow: '#5A3320', shade: 0.42 } };
-const LID_OPEN = 104 * DEG;
+const LID_OPEN = 92 * DEG;
 const VIEW = { wide: { yaw: 0, pitch: 52 * DEG }, slim: { yaw: 0, pitch: 56 * DEG }, closed: { yaw: -26 * DEG, pitch: 36 * DEG } };
 const SCALE = 0.97; // supaya donat tidak menembus dinding box
 const STEP = 95;
 const REST = 16.9 * SCALE;
 const SLOT_Z = REST + 1;
-// Loyang bulat, pusatnya di tepi kiri layar. `ring` jarak donat dari pusat, `outer` jari-jari loyang.
-const TRAY = { rim: 13, floor: 2, wide: { ring: 244, outer: 326 }, slim: { ring: 190, outer: 290 } };
-const TRAY_Z = TRAY.floor + 0.6 + REST;
+// Loyang bulat, pusatnya di tepi kiri layar. `ring` jarak donat dari pusat, `outer` jari-jari loyang,
+// `big` pembesaran donat selama di loyang. Donatnya mengecil ke ukuran box waktu dipindah.
+const TRAY = { rim: 13, floor: 2, wide: { ring: 258, outer: 350, big: 1.5 }, slim: { ring: 250, outer: 372, big: 1.4 } };
 const DRAG_Z = 90;
 
 const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
@@ -76,7 +76,7 @@ function disc(THREE, r) {
   return s;
 }
 
-export async function createScene(THREE, { canvas, flavors, sizes, labels, onChange, onNotice }) {
+export async function createScene(THREE, { canvas, area, flavors, labels, onChange, onNotice }) {
   softenShadows(THREE);
   const reduce = window.matchMedia('(prefers-reduced-motion: reduce)');
   const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: true });
@@ -103,8 +103,8 @@ export async function createScene(THREE, { canvas, flavors, sizes, labels, onCha
   fill.position.set(160, -900, 420);
   world.add(key, key.target, fill);
   // Lampu utama mengikuti jarak loyang ke box supaya bayangannya tetap tajam dan tidak terpotong.
-  function aimLight(span) {
-    const half = Math.hypot(span / 2 + 80, 300) + 140;
+  function aimLight(span, depth) {
+    const half = Math.hypot(span / 2 + 80, Math.max(300, depth)) + 140;
     key.target.position.set(-span / 2, 60, 0);
     key.position.set(-430 - span / 2, -300, 1000);
     Object.assign(key.shadow.camera, { left: -half, right: half, top: half, bottom: -half, near: 200, far: 2200 });
@@ -129,7 +129,14 @@ export async function createScene(THREE, { canvas, flavors, sizes, labels, onCha
   // ---------- Loyang ----------
   const turn = (Math.PI * 2) / flavors.length, tray = new THREE.Group(), metal = new THREE.MeshStandardMaterial({ color: '#CFC9C1', metalness: 1, roughness: 0.34 });
   const paper = new THREE.MeshStandardMaterial({ color: '#F4EADA', roughness: 0.95 });
-  let ring = null, trayShade = null;
+  // Ukuran loyang di layar lepas dari skala box: `now` = ukuran `ring` dikali pembesarannya.
+  let ring = null, trayShade = null, zoom = 1;
+  const now = { ring: 0, outer: 0, big: 1 };
+  function setZoom(z) {
+    zoom = z;
+    for (const k of Object.keys(now)) now[k] = ring[k] * z;
+    tray.scale.setScalar(z);
+  }
   world.add(tray);
   function buildTray(next) {
     if (next === ring) return;
@@ -155,22 +162,24 @@ export async function createScene(THREE, { canvas, flavors, sizes, labels, onCha
     tray.add(trayShade);
   }
   buildTray(TRAY.wide);
+  setZoom(1);
   // Dengan spin 0, empat rasa pertama tampak utuh dari atas ke bawah.
   const angleOf = (fi) => turn * 1.5 - fi * turn + spin;
-  const trayPos = (fi) => new THREE.Vector3(hub.x + trayShift + Math.cos(angleOf(fi)) * ring.ring, hub.y + Math.sin(angleOf(fi)) * ring.ring, TRAY_Z);
-  const onTray = (p) => Math.hypot(p.x - hub.x - trayShift, p.y - hub.y) < ring.outer;
+  const trayPos = (fi) => new THREE.Vector3(hub.x + trayShift + Math.cos(angleOf(fi)) * now.ring, hub.y + Math.sin(angleOf(fi)) * now.ring, (TRAY.floor + 0.6) * zoom + REST * now.big);
+  const onTray = (p) => Math.hypot(p.x - hub.x - trayShift, p.y - hub.y) < now.outer;
   const spot = new THREE.Vector3();
   function placeTray() {
     tray.position.set(hub.x + trayShift, hub.y, 0);
     tray.rotation.z = spin;
     trayDonuts.forEach((d, i) => {
+      resize(d, now.big);
       d.g.position.copy(trayPos(i));
       d.g.position.x += d.shake || 0;
       d.g.rotation.z = spin;
     });
     // Nama rasa ikut di bawah donatnya, dan digeser sedikit kalau akan keluar dari tepi loyang.
     labels.forEach((node, i) => {
-      const p = trayPos(i), y = p.y - 57, rim = Math.sqrt(Math.max(0, (ring.outer - 16) ** 2 - (Math.abs(y - hub.y) + 8) ** 2));
+      const p = trayPos(i), y = p.y - 45 * now.big - 11 * zoom, rim = Math.sqrt(Math.max(0, (now.outer - 16 * zoom) ** 2 - (Math.abs(y - hub.y) + 8 * zoom) ** 2));
       spot.copy(toScene(p.x, y, TRAY.floor)).project(camera);
       const x = ((spot.x + 1) / 2) * canvas.clientWidth, side = widths[i] / 2, right = rim * scale - side;
       names[i].set(x < 0 || closed || trayShift ? x : Math.max(side + 4, Math.min(x, right)), ((1 - spot.y) / 2) * canvas.clientHeight);
@@ -213,11 +222,11 @@ export async function createScene(THREE, { canvas, flavors, sizes, labels, onCha
   }
   function tick() {
     raf = 0;
-    const now = performance.now(), dt = last ? Math.min(50, now - last) : 16;
-    last = now;
+    const time = performance.now(), dt = last ? Math.min(50, time - last) : 16;
+    last = time;
     for (const tw of [...tweens]) {
-      if (now < tw.t0 || !tweens.has(tw)) continue;
-      const k = tw.dur ? Math.min(1, (now - tw.t0) / tw.dur) : 1;
+      if (time < tw.t0 || !tweens.has(tw)) continue;
+      const k = tw.dur ? Math.min(1, (time - tw.t0) / tw.dur) : 1;
       tw.update(tw.fn(k));
       if (k >= 1) { tweens.delete(tw); tw.owner.tw.delete(tw); tw.done?.(); }
     }
@@ -226,6 +235,7 @@ export async function createScene(THREE, { canvas, flavors, sizes, labels, onCha
       p.x += (drag.target.x - p.x) * a;
       p.y += (drag.target.y - p.y) * a;
       p.z += (DRAG_Z - p.z) * a;
+      resize(drag.d, drag.d.big + (1 - drag.d.big) * a);
       r.y += (clamp(((p.x - px) / dt) * 0.3, -0.3, 0.3) - r.y) * 0.25;
       r.x += (clamp((-(p.y - py) / dt) * 0.3, -0.3, 0.3) - r.x) * 0.25;
     }
@@ -250,11 +260,16 @@ export async function createScene(THREE, { canvas, flavors, sizes, labels, onCha
     g.add(body);
     const shade = new THREE.Mesh(shadeGeo.geometry, shadeGeo.material.clone());
     world.add(g, shade);
-    return { g, shade, fi, busy: false, tw: new Set() };
+    return { g, body, shade, fi, big: 1, busy: false, tw: new Set() };
+  }
+  function resize(d, big) {
+    d.big = big;
+    d.body.scale.setScalar(SCALE * big);
+    d.shade.scale.setScalar(big);
   }
   // Teduh di bawah donat memudar waktu donatnya terangkat.
   function groundShade(d) {
-    const p = d.g.position, inTray = onTray(p), base = inTray ? TRAY.floor + 0.8 : 1.3, lift = clamp((p.z - base - REST) / 60, 0, 1);
+    const p = d.g.position, inTray = onTray(p), base = inTray ? (TRAY.floor + 0.8) * zoom : 1.3, lift = clamp((p.z - base - REST * d.big) / 60, 0, 1);
     d.shade.position.set(p.x, p.y, base);
     d.shade.visible = d.g.visible && lift < 1;
     d.shade.material.uniforms.strength.value = 0.62 * (1 - lift) * (1 - lift) * Math.min(1, d.g.scale.x);
@@ -288,6 +303,7 @@ export async function createScene(THREE, { canvas, flavors, sizes, labels, onCha
   }
   function extraFromTray(fi) {
     const d = makeDonut(fi);
+    resize(d, now.big);
     d.g.position.copy(trayPos(fi));
     d.g.visible = false;
     return d;
@@ -296,9 +312,10 @@ export async function createScene(THREE, { canvas, flavors, sizes, labels, onCha
     stop(d);
     d.busy = true;
     d.g.scale.setScalar(1);
-    const from = d.g.position.clone(), dist = from.distanceTo(to), height = clamp(dist * 0.45, 70, 130), r0 = d.g.rotation.z;
+    const from = d.g.position.clone(), dist = from.distanceTo(to), height = clamp(dist * 0.45, 70, 130), r0 = d.g.rotation.z, big = d.big;
     tween(d, { dur: 440 + dist * 0.35, delay, fn: ease.io, update: (k) => {
       d.g.visible = true;
+      resize(d, big + (1 - big) * k);
       d.g.position.lerpVectors(from, to, k);
       d.g.position.z += Math.sin(Math.PI * k) * height;
       d.g.rotation.z = r0 + k * Math.PI * 0.5;
@@ -310,8 +327,9 @@ export async function createScene(THREE, { canvas, flavors, sizes, labels, onCha
     d.busy = true;
     d.g.visible = true;
     d.g.scale.setScalar(1);
-    const from = d.g.position.clone(), rx = d.g.rotation.x, ry = d.g.rotation.y;
+    const from = d.g.position.clone(), rx = d.g.rotation.x, ry = d.g.rotation.y, big = d.big;
     tween(d, { dur: 260, update: (k) => {
+      resize(d, big + (1 - big) * k);
       d.g.position.lerpVectors(from, to, k);
       d.g.rotation.x = rx * (1 - k);
       d.g.rotation.y = ry * (1 - k);
@@ -322,8 +340,9 @@ export async function createScene(THREE, { canvas, flavors, sizes, labels, onCha
     d.busy = true;
     d.g.visible = true;
     d.g.scale.setScalar(1);
-    const from = d.g.position.clone();
+    const from = d.g.position.clone(), big = d.big;
     tween(d, { dur: 430, delay, fn: ease.io, update: (k) => {
+      resize(d, big + (now.big - big) * k);
       d.g.position.lerpVectors(from, trayPos(d.fi), k); // loyangnya bisa sedang berputar
       d.g.position.z += Math.sin(Math.PI * k) * 70 + 26 * k;
       d.g.scale.setScalar(Math.max(0.001, k < 0.55 ? 1 : 1 - (k - 0.55) / 0.45));
@@ -395,7 +414,7 @@ export async function createScene(THREE, { canvas, flavors, sizes, labels, onCha
     stop(owners.box);
     box.group.position.z = 0;
     if (!closed) for (const d of slots) if (d) d.g.visible = true;
-    const a0 = lidAngle, a1 = closed ? 0 : LID_OPEN, s0 = trayShift, s1 = closed ? -ring.outer - 80 : 0, keep = instant;
+    const a0 = lidAngle, a1 = closed ? 0 : LID_OPEN, s0 = trayShift, s1 = closed ? -now.outer - 80 : 0, keep = instant;
     instant = instant || !animate;
     tray.visible = true;
     for (const d of trayDonuts) d.g.visible = true;
@@ -411,10 +430,10 @@ export async function createScene(THREE, { canvas, flavors, sizes, labels, onCha
     instant = keep;
   }
 
-  // ---------- Kamera: loyang menempel di tepi kiri, box di tengah ruang sisanya ----------
+  // ---------- Kamera: loyang menempel di tepi kiri, box sebesar mungkin di dalam elemen `area` ----------
   const toScene = (x, y, z) => new THREE.Vector3(x, z, -y);
-  function keyPoints(n) {
-    const b = BOX[n], hx = b.L / 2, pts = [];
+  function keyPoints() {
+    const b = BOX[size], hx = b.L / 2, pts = [];
     for (const s of [-1, 1]) {
       pts.push(toScene(s * hx, 0, 0), toScene(s * hx, b.W, 0), toScene(s * hx, b.W, b.H + 8), toScene(s * hx, 0, closed ? b.H + 8 : 30));
       if (closed) continue;
@@ -448,33 +467,33 @@ export async function createScene(THREE, { canvas, flavors, sizes, labels, onCha
     const wide = w >= 560, view = closed ? VIEW.closed : wide ? VIEW.wide : VIEW.slim;
     buildTray(wide ? TRAY.wide : TRAY.slim);
     camera.aspect = w / h;
-    // Skalanya dari box terbesar, jadi loyang tidak ikut membesar dan mengecil waktu ukuran box diganti.
-    const pts = keyPoints(size), most = closed ? pts : keyPoints(Math.max(...sizes)), L = BOX[size].L;
+    const pts = keyPoints(), c = canvas.getBoundingClientRect(), a0 = area.getBoundingClientRect(), pad = closed ? 0.14 : 0;
+    const cx = a0.left - c.left + a0.width / 2, cy = a0.top - c.top + a0.height / 2, room = a0.width * (1 - 2 * pad), tall = a0.height * (1 - 2 * pad);
     const right = new THREE.Vector3(), up = new THREE.Vector3(), t = new THREE.Vector3(), half = Math.tan((camera.fov * DEG) / 2);
-    const side = wide ? 36 : 12, room = closed ? w * 0.68 : ((w - side * 2.5) * (L + 6)) / (L + 6 + ring.outer), tall = h - 2 * (closed ? h * 0.16 : wide ? 34 : 10);
     for (const p of pts) t.add(p);
     t.multiplyScalar(1 / pts.length);
-    let dist = 5000, cx = w / 2, px = 1;
+    let dist = 5000, px = 1;
     for (let i = 0; i < 14; i++) {
-      place(t, dist, view.yaw, view.pitch, cx, h / 2);
-      const b = bounds(pts, w, h), m = bounds(most, w, h), perPx = (2 * half * dist) / h;
+      place(t, dist, view.yaw, view.pitch, cx, cy);
+      const b = bounds(pts, w, h), perPx = (2 * half * dist) / h;
       px = 1 / perPx;
       right.setFromMatrixColumn(camera.matrixWorld, 0);
       up.setFromMatrixColumn(camera.matrixWorld, 1);
-      t.addScaledVector(right, ((b.x0 + b.x1) / 2 - cx) * perPx).addScaledVector(up, -((b.y0 + b.y1) / 2 - h / 2) * perPx);
-      dist *= Math.max((m.x1 - m.x0) / room, (m.y1 - m.y0) / tall);
-      const edge = ring.outer * px;
-      cx = closed ? w / 2 : edge + (w - edge) / 2;
+      t.addScaledVector(right, ((b.x0 + b.x1) / 2 - cx) * perPx).addScaledVector(up, -((b.y0 + b.y1) / 2 - cy) * perPx);
+      dist *= Math.max((b.x1 - b.x0) / room, (b.y1 - b.y0) / tall);
     }
-    place(t, dist, view.yaw, view.pitch, cx, h / 2);
-    const h0 = hub.clone(), h1 = hub.clone();
+    place(t, dist, view.yaw, view.pitch, cx, cy);
+    const h0 = hub.clone(), h1 = hub.clone(), z0 = zoom;
+    let z1 = zoom;
     if (!closed) {
       scale = px;
       widths = labels.map((node) => node.offsetWidth);
       // Pusat loyang tepat di tepi kiri kanvas.
       ray.setFromCamera(ndc.set(-1, -0.02), camera);
       ray.ray.clone().applyMatrix4(worldInv).intersectPlane(new THREE.Plane(new THREE.Vector3(0, 0, 1), 0), h1);
-      aimLight(-h1.x);
+      const reach = Math.min(a0.left - c.left - 4, (h - 20) / (2 * Math.sin(view.pitch)));
+      z1 = reach / (ring.outer * px);
+      aimLight(-h1.x, ring.outer * z1);
     }
     stop(owners.cam);
     const a = { t: cam.target.clone(), dist: cam.dist, yaw: cam.yaw, pitch: cam.pitch, cx: cam.cx, cy: cam.cy }, keep = instant;
@@ -482,8 +501,9 @@ export async function createScene(THREE, { canvas, flavors, sizes, labels, onCha
     tween(owners.cam, { dur: 900, fn: ease.io, update: (k) => {
       const mix = (p, q) => p + (q - p) * k;
       hub.lerpVectors(h0, h1, k);
+      setZoom(mix(z0, z1));
       cam.target.lerpVectors(a.t, t, k);
-      Object.assign(cam, { dist: mix(a.dist, dist), yaw: mix(a.yaw, view.yaw), pitch: mix(a.pitch, view.pitch), cx: mix(a.cx, cx), cy: mix(a.cy, h / 2) });
+      Object.assign(cam, { dist: mix(a.dist, dist), yaw: mix(a.yaw, view.yaw), pitch: mix(a.pitch, view.pitch), cx: mix(a.cx, cx), cy: mix(a.cy, cy) });
       place(cam.target, cam.dist, cam.yaw, cam.pitch, cam.cx, cam.cy);
     } });
     instant = keep;
@@ -503,7 +523,7 @@ export async function createScene(THREE, { canvas, flavors, sizes, labels, onCha
     let best = null, near = Infinity;
     const test = (d, where, index) => {
       if (!d || d.busy) return;
-      ball.set(d.g.position, 42);
+      ball.set(d.g.position, 42 * d.big);
       const p = line.intersectSphere(ball, hit3), t = p ? p.distanceTo(line.origin) : Infinity;
       if (t < near) { near = t; best = { d, where, index }; }
     };
@@ -552,10 +572,10 @@ export async function createScene(THREE, { canvas, flavors, sizes, labels, onCha
   function moveDrag(x, y) {
     if (!drag) return;
     if (drag.spin) {
-      const now = performance.now(), before = spin;
-      spin = drag.spin.from - (y - drag.y0) / (scale * ring.ring * 0.8);
-      drag.spin.speed += ((spin - before) / Math.max(1, now - drag.spin.at) - drag.spin.speed) * 0.5;
-      drag.spin.at = now;
+      const time = performance.now(), before = spin;
+      spin = drag.spin.from - (y - drag.y0) / (scale * now.ring * 0.8);
+      drag.spin.speed += ((spin - before) / Math.max(1, time - drag.spin.at) - drag.spin.speed) * 0.5;
+      drag.spin.at = time;
       redraw();
       return;
     }
@@ -576,7 +596,7 @@ export async function createScene(THREE, { canvas, flavors, sizes, labels, onCha
       if (where === 'tray') trayDonuts[index] = spawnTray(index, 150); else slots[index] = null;
     }
     if (rayAt(x, y).intersectPlane(plane, hit3)) {
-      drag.target.set(clamp(hit3.x, hub.x, 340), clamp(hit3.y + (drag.touch ? 30 : 0), -260, BOX[size].W + 150), DRAG_Z);
+      drag.target.set(clamp(hit3.x, hub.x, 340), clamp(hit3.y + (drag.touch ? 30 : 0), -now.outer, BOX[size].W + 150), DRAG_Z);
     }
     mark(overBox(drag.target) ? nearestFree(drag.target) : -1);
     redraw();
@@ -668,6 +688,7 @@ export async function createScene(THREE, { canvas, flavors, sizes, labels, onCha
     cancelAnimationFrame(raf);
     tick(); // langsung digambar supaya kanvas tidak berkedip kosong
   }).observe(canvas);
+  document.fonts?.ready.then(() => fit(false)); // tinggi panel bisa berubah sesudah font masuk
   canvas.addEventListener('webglcontextrestored', () => redraw(3));
 
   // Samakan tampilan dengan data pesanan.

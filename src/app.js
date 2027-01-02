@@ -233,7 +233,7 @@ async function openView() {
     view = await createScene(THREE, {
       canvas: $('#kanvas'),
       flavors: CONFIG.flavors,
-      sizes: CONFIG.sizes,
+      area: $('#ruang'),
       labels: $$('#rasa button'),
       onChange: (slots) => { state.slots = slots; commit(false); },
       onNotice: () => notice(FULL_TEXT),
