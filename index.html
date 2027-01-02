@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <title>Puffie Club</title>
-<meta name="claude:search" content="Website Puffie Club, donat di Kota Malang. Berisi menu delapan rasa, penyusun box 3D isi 6 atau 9 yang donatnya bisa diseret dari loyang, pre-order lewat WhatsApp, pilihan outlet, dan tanya jawab. Rasa, harga, outlet, dan tanggal buka masih contoh.">
+<meta name="claude:search" content="Website Puffie Club, donat di Kota Malang. Berisi penyusun box 3D isi 6 atau 9 dengan delapan rasa di loyang bulat yang bisa diputar, pre-order lewat WhatsApp, pilihan outlet, dan tanya jawab. Rasa, harga, outlet, dan tanggal buka masih contoh.">
 <meta name="description" content="Susun box donatmu sendiri, pesan dulu, tinggal ambil di outlet.">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="robots" content="noindex">
@@ -23,26 +23,25 @@
   </picture>
   <nav class="nav wrap" aria-label="Utama">
     <a class="logo" href="#atas" aria-label="Puffie Club"><svg width="150" height="35" aria-hidden="true"><use href="#logo-nama"/></svg></a>
-    <div class="nav-links"><a href="#menu">Menu</a><a href="#outlet">Outlet</a></div>
+    <div class="nav-links"><a href="#pesan">Menu</a><a href="#outlet">Outlet</a></div>
   </nav>
   <div class="hero-isi wrap" id="atas">
     <h1 aria-label="eat Puffie, feel Happy"><span><small>eat</small> Puffie,</span><span><small>feel</small> Happy</span></h1>
     <p>Pilih donatmu, ambil di outlet.</p>
-    <a class="btn" href="#menu">Pesan</a>
+    <a class="btn" href="#pesan">Pesan</a>
   </div>
 </header>
 
 <main>
-  <section class="menu wrap" id="menu" aria-labelledby="judul-menu">
-    <h2 id="judul-menu">Pilih donatmu</h2>
-    <p class="harga-menu" id="harga-menu"></p>
-    <ul id="daftar-menu"></ul>
-  </section>
-
-  <section class="pesan" id="pesan" data-box="krem" data-step="isi" aria-label="Pre-order">
+  <section class="pesan" id="pesan" data-box="maroon" data-step="isi" aria-label="Pre-order">
     <div class="pesan-isi">
       <div class="panggung" id="panggung">
         <canvas id="kanvas" role="img" aria-label="Box donat"></canvas>
+        <ul id="rasa" aria-label="Pilih rasa"></ul>
+        <div class="putar" role="group" aria-label="Putar loyang">
+          <button type="button" data-putar="-2" aria-label="Rasa sebelumnya"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 15.5 12 8.5l7 7"/></svg></button>
+          <button type="button" data-putar="2" aria-label="Rasa berikutnya"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m5 8.5 7 7 7-7"/></svg></button>
+        </div>
         <div id="cadangan" hidden></div>
       </div>
 
@@ -54,6 +53,7 @@
         </div>
         <div class="isi">
           <p class="status" id="status" role="status"></p>
+          <p class="keluarkan" id="keluarkan"></p>
           <p class="cepat"><button type="button" class="link" id="campur">Isi otomatis</button><button type="button" class="link" id="kosongkan">Kosongkan</button></p>
         </div>
         <div class="f-total">
@@ -110,7 +110,6 @@
   </div>
 </footer>
 
-<button type="button" class="btn bar" id="bar" hidden></button>
 <script type="module" src="./src/app.js"></script>
 </body>
 </html>

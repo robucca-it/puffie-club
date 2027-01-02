@@ -1,4 +1,4 @@
-// Panggung 3D: box, loyang, dan donat yang bisa diketuk atau diseret.
+// Panggung 3D: loyang bulat yang bisa diputar di kiri, box di kanan, dan donat yang bisa diketuk atau diseret.
 // Satuan milimeter. Di dalam `world`: x ke kanan, y ke belakang, z ke atas.
 import { BOX, buildBox } from './box.js';
 import { loadDonutKit } from './donut.js';
@@ -7,12 +7,13 @@ import { retry } from './retry.js';
 const DEG = Math.PI / 180;
 const INK = { krem: { out: '#F5E9D4', in: '#5B0F1A', shadow: '#1E0308', shade: 0.62 }, maroon: { out: '#5B0F1A', in: '#F5E9D4', shadow: '#5A3320', shade: 0.42 } };
 const LID_OPEN = 104 * DEG;
-const VIEW = { open: { yaw: 0, pitch: 47 * DEG }, closed: { yaw: -26 * DEG, pitch: 36 * DEG } };
+const VIEW = { wide: { yaw: 0, pitch: 52 * DEG }, slim: { yaw: 0, pitch: 56 * DEG }, closed: { yaw: -26 * DEG, pitch: 36 * DEG } };
 const SCALE = 0.97; // supaya donat tidak menembus dinding box
 const STEP = 95;
 const REST = 16.9 * SCALE;
 const SLOT_Z = REST + 1;
-const TRAY = { gap: 40, rim: 13, corner: 20, floor: 2, step: 101, row: 98, cols: 4 };
+// Loyang bulat, pusatnya di tepi kiri layar. `ring` jarak donat dari pusat, `outer` jari-jari loyang.
+const TRAY = { rim: 13, floor: 2, wide: { ring: 244, outer: 326 }, slim: { ring: 190, outer: 290 } };
 const TRAY_Z = TRAY.floor + 0.6 + REST;
 const DRAG_Z = 90;
 
@@ -69,17 +70,13 @@ function contactShade(THREE, w, d, r, spread, strength, color) {
   return new THREE.Mesh(new THREE.PlaneGeometry(w + spread * 2, d + spread * 2), mat);
 }
 
-function roundedRect(THREE, w, d, r) {
-  const s = new THREE.Shape(), x = -w / 2, y = -d / 2, q = Math.PI / 2;
-  s.moveTo(x + r, y);
-  s.lineTo(x + w - r, y); s.absarc(x + w - r, y + r, r, -q, 0, false);
-  s.lineTo(x + w, y + d - r); s.absarc(x + w - r, y + d - r, r, 0, q, false);
-  s.lineTo(x + r, y + d); s.absarc(x + r, y + d - r, r, q, 2 * q, false);
-  s.lineTo(x, y + r); s.absarc(x + r, y + r, r, 2 * q, 3 * q, false);
+function disc(THREE, r) {
+  const s = new THREE.Shape();
+  s.absarc(0, 0, r, 0, Math.PI * 2, false);
   return s;
 }
 
-export async function createScene(THREE, { canvas, flavors, onChange, onNotice }) {
+export async function createScene(THREE, { canvas, flavors, sizes, labels, onChange, onNotice }) {
   softenShadows(THREE);
   const reduce = window.matchMedia('(prefers-reduced-motion: reduce)');
   const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: true });
@@ -89,7 +86,7 @@ export async function createScene(THREE, { canvas, flavors, onChange, onNotice }
   const maxAniso = Math.min(8, renderer.capabilities.getMaxAnisotropy());
   const kit = await loadDonutKit(THREE, flavors, maxAniso);
 
-  const scene = new THREE.Scene(), camera = new THREE.PerspectiveCamera(24, 1, 100, 12000), world = new THREE.Group();
+  const scene = new THREE.Scene(), camera = new THREE.PerspectiveCamera(9, 1, 500, 14000), world = new THREE.Group();
   scene.environment = studio(THREE, renderer);
   scene.environmentIntensity = 0.78;
   world.rotation.x = -Math.PI / 2;
@@ -98,17 +95,22 @@ export async function createScene(THREE, { canvas, flavors, onChange, onNotice }
   const worldInv = world.matrixWorld.clone().invert();
 
   const key = new THREE.DirectionalLight('#fff8f0', 1.75), phone = Math.min(window.innerWidth, window.innerHeight) < 700;
-  key.position.set(-430, -300, 1000);
-  key.target.position.set(0, 60, 0);
   key.castShadow = true;
   key.shadow.mapSize.setScalar(phone ? 1536 : 2048);
-  Object.assign(key.shadow.camera, { left: -460, right: 460, top: 460, bottom: -460, near: 300, far: 2000 });
   key.shadow.bias = -0.0012;
   key.shadow.normalBias = 2.2;
-  key.shadow.radius = phone ? 16 : 21;
   const fill = new THREE.DirectionalLight('#fff6ee', 0.95);
   fill.position.set(160, -900, 420);
   world.add(key, key.target, fill);
+  // Lampu utama mengikuti jarak loyang ke box supaya bayangannya tetap tajam dan tidak terpotong.
+  function aimLight(span) {
+    const half = Math.hypot(span / 2 + 80, 300) + 140;
+    key.target.position.set(-span / 2, 60, 0);
+    key.position.set(-430 - span / 2, -300, 1000);
+    Object.assign(key.shadow.camera, { left: -half, right: half, top: half, bottom: -half, near: 200, far: 2200 });
+    key.shadow.camera.updateProjectionMatrix();
+    key.shadow.radius = ((phone ? 16 : 21) * 460) / half;
+  }
 
   const floorMat = new THREE.ShadowMaterial({ opacity: 0.5 }), floor = new THREE.Mesh(new THREE.PlaneGeometry(5000, 5000), floorMat);
   floor.position.z = -0.6;
@@ -116,45 +118,81 @@ export async function createScene(THREE, { canvas, flavors, onChange, onNotice }
   world.add(floor);
 
   // ---------- Keadaan ----------
-  let size = 0, theme = '', closed = false, lidAngle = LID_OPEN, trayShift = 0, instant = false;
+  let size = 0, theme = '', closed = false, lidAngle = LID_OPEN, trayShift = 0, spin = -Math.PI, scale = 1, instant = false;
   let box = null, marks = [], slots = [], drag = null, touchId = null, artReq = 0, raf = 0, frames = 0, last = 0;
-  const tweens = new Set(), owners = { lid: { tw: new Set() }, cam: { tw: new Set() }, box: { tw: new Set() }, tray: { tw: new Set() } };
-  const cam = { target: new THREE.Vector3(), dist: 1800, ...VIEW.open };
+  const tweens = new Set(), owners = { lid: { tw: new Set() }, cam: { tw: new Set() }, box: { tw: new Set() }, tray: { tw: new Set() }, spin: { tw: new Set() } };
+  const cam = { target: new THREE.Vector3(), dist: 5000, cx: 0, cy: 0, ...VIEW.wide }, hub = new THREE.Vector3(-400, 120, 0);
 
   const outside = new THREE.MeshStandardMaterial({ roughness: 0.82 }), inside = new THREE.MeshStandardMaterial({ roughness: 0.82 });
   const edge = new THREE.MeshStandardMaterial({ color: '#EFE4D2', roughness: 0.9, side: THREE.DoubleSide });
 
   // ---------- Loyang ----------
-  const cols = Math.min(TRAY.cols, flavors.length), rows = Math.ceil(flavors.length / cols);
-  const trayW = TRAY.step * cols + 14, trayD = TRAY.row * rows + 18, trayY = -(TRAY.gap + trayD / 2), tray = new THREE.Group(), trayShade = contactShade(THREE, trayW + 14, trayD + 14, 26, 46, 0.5, '#1E0308');
-  {
-    const metal = new THREE.MeshStandardMaterial({ color: '#CFC9C1', metalness: 1, roughness: 0.34 });
-    const paper = new THREE.MeshStandardMaterial({ color: '#F4EADA', roughness: 0.95 });
-    const flat = { bevelEnabled: false, curveSegments: 12 };
-    const ring = (wOut, dOut, rOut, wIn, dIn, rIn, depth, z, bevel) => {
-      const s = roundedRect(THREE, wOut, dOut, rOut);
-      s.holes.push(roundedRect(THREE, wIn, dIn, rIn));
-      const g = new THREE.Mesh(new THREE.ExtrudeGeometry(s, bevel ? { depth, curveSegments: 12, bevelEnabled: true, bevelSize: 1, bevelThickness: 1, bevelSegments: 3 } : { ...flat, depth }), metal);
-      g.position.z = z;
-      return g;
+  const turn = (Math.PI * 2) / flavors.length, tray = new THREE.Group(), metal = new THREE.MeshStandardMaterial({ color: '#CFC9C1', metalness: 1, roughness: 0.34 });
+  const paper = new THREE.MeshStandardMaterial({ color: '#F4EADA', roughness: 0.95 });
+  let ring = null, trayShade = null;
+  world.add(tray);
+  function buildTray(next) {
+    if (next === ring) return;
+    ring = next;
+    for (const m of [...tray.children]) { m.geometry.dispose(); tray.remove(m); }
+    const r = ring.outer - 7, hoop = (out, hole, depth, z, bevel) => {
+      const shape = disc(THREE, out);
+      shape.holes.push(disc(THREE, hole));
+      const m = new THREE.Mesh(new THREE.ExtrudeGeometry(shape, { depth, curveSegments: 72, bevelEnabled: bevel, bevelSize: 1, bevelThickness: 1, bevelSegments: 3 }), metal);
+      m.position.z = z;
+      return m;
     };
-    const bottom = new THREE.Mesh(new THREE.ExtrudeGeometry(roundedRect(THREE, trayW, trayD, TRAY.corner), { ...flat, depth: TRAY.floor }), metal);
-    const sheet = new THREE.Mesh(new THREE.ShapeGeometry(roundedRect(THREE, trayW - 9, trayD - 9, TRAY.corner - 7), 12), paper);
+    const bottom = new THREE.Mesh(new THREE.ExtrudeGeometry(disc(THREE, r), { depth: TRAY.floor, curveSegments: 72, bevelEnabled: false }), metal);
+    const sheet = new THREE.Mesh(new THREE.ShapeGeometry(disc(THREE, r - 4.5), 72), paper);
     sheet.position.z = TRAY.floor + 0.5;
-    for (const m of [bottom, sheet, ring(trayW + 3, trayD + 3, TRAY.corner + 1.5, trayW, trayD, TRAY.corner, TRAY.rim, 0), ring(trayW + 13, trayD + 13, TRAY.corner + 6.5, trayW + 2, trayD + 2, TRAY.corner + 1, 1.2, TRAY.rim - 1, true)]) {
+    for (const m of [bottom, sheet, hoop(r + 1.5, r, TRAY.rim, 0, false), hoop(r + 6.5, r + 1, 1.2, TRAY.rim - 1, true)]) {
       m.castShadow = m !== sheet;
       m.receiveShadow = true;
       tray.add(m);
     }
+    trayShade = contactShade(THREE, ring.outer * 2, ring.outer * 2, ring.outer, 46, 0.5, INK[theme || 'krem'].shadow);
     trayShade.position.z = 0.1;
     tray.add(trayShade);
-    tray.position.y = trayY;
-    world.add(tray);
   }
-  const trayPos = (fi) => {
-    const row = Math.floor(fi / cols), inRow = Math.min(cols, flavors.length - row * cols);
-    return new THREE.Vector3((fi % cols - (inRow - 1) / 2) * TRAY.step, trayY + ((rows - 1) / 2 - row) * TRAY.row + trayShift, TRAY_Z);
-  };
+  buildTray(TRAY.wide);
+  // Dengan spin 0, empat rasa pertama tampak utuh dari atas ke bawah.
+  const angleOf = (fi) => turn * 1.5 - fi * turn + spin;
+  const trayPos = (fi) => new THREE.Vector3(hub.x + trayShift + Math.cos(angleOf(fi)) * ring.ring, hub.y + Math.sin(angleOf(fi)) * ring.ring, TRAY_Z);
+  const onTray = (p) => Math.hypot(p.x - hub.x - trayShift, p.y - hub.y) < ring.outer;
+  const spot = new THREE.Vector3();
+  function placeTray() {
+    tray.position.set(hub.x + trayShift, hub.y, 0);
+    tray.rotation.z = spin;
+    trayDonuts.forEach((d, i) => {
+      d.g.position.copy(trayPos(i));
+      d.g.position.x += d.shake || 0;
+      d.g.rotation.z = spin;
+    });
+    // Nama rasa ikut di bawah donatnya, dan digeser sedikit kalau akan keluar dari tepi loyang.
+    labels.forEach((node, i) => {
+      const p = trayPos(i), y = p.y - 57, rim = Math.sqrt(Math.max(0, (ring.outer - 16) ** 2 - (Math.abs(y - hub.y) + 8) ** 2));
+      spot.copy(toScene(p.x, y, TRAY.floor)).project(camera);
+      const x = ((spot.x + 1) / 2) * canvas.clientWidth, side = widths[i] / 2, right = rim * scale - side;
+      names[i].set(x < 0 || closed || trayShift ? x : Math.max(side + 4, Math.min(x, right)), ((1 - spot.y) / 2) * canvas.clientHeight);
+      node.style.transform = `translate(${names[i].x.toFixed(1)}px, ${names[i].y.toFixed(1)}px) translate(-50%, -50%)`;
+      node.style.opacity = closed || x < 0 ? 0 : 1;
+    });
+  }
+  let widths = flavors.map(() => 0);
+  const names = flavors.map(() => new THREE.Vector2());
+  let spinGoal = spin; // ketukan panah yang cepat dihitung dari tujuan, bukan dari posisi yang masih berputar
+  function spinTo(to, dur = 620, fn = ease.out) {
+    stop(owners.spin);
+    const from = spin;
+    spinGoal = to;
+    tween(owners.spin, { dur, fn, update: (k) => { spin = from + (to - from) * k; } });
+  }
+  const snap = (a) => Math.round(a / turn) * turn;
+  // Putar secukupnya sampai rasa ini kelihatan utuh.
+  function turnTo(fi) {
+    const a = Math.atan2(Math.sin(angleOf(fi)), Math.cos(angleOf(fi))), edge = turn * 1.6;
+    if (Math.abs(a) > edge) spinTo(snap(spin + Math.sign(a) * turn * 1.5 - a));
+  }
   const slotPos = (i) => new THREE.Vector3(-BOX[size].L / 2 + STEP / 2 + STEP * (i % 3), BOX[size].W - STEP / 2 - STEP * Math.floor(i / 3), SLOT_Z);
 
   // ---------- Animasi, digambar hanya saat ada yang berubah ----------
@@ -191,6 +229,7 @@ export async function createScene(THREE, { canvas, flavors, onChange, onNotice }
       r.y += (clamp(((p.x - px) / dt) * 0.3, -0.3, 0.3) - r.y) * 0.25;
       r.x += (clamp((-(p.y - py) / dt) * 0.3, -0.3, 0.3) - r.x) * 0.25;
     }
+    placeTray();
     for (const d of [...slots, ...trayDonuts, drag?.d]) if (d) groundShade(d);
     renderer.render(scene, camera);
     frames--;
@@ -215,7 +254,7 @@ export async function createScene(THREE, { canvas, flavors, onChange, onNotice }
   }
   // Teduh di bawah donat memudar waktu donatnya terangkat.
   function groundShade(d) {
-    const p = d.g.position, inTray = p.y < -20, base = inTray ? TRAY.floor + 0.8 : 1.3, lift = clamp((p.z - base - REST) / 60, 0, 1);
+    const p = d.g.position, inTray = onTray(p), base = inTray ? TRAY.floor + 0.8 : 1.3, lift = clamp((p.z - base - REST) / 60, 0, 1);
     d.shade.position.set(p.x, p.y, base);
     d.shade.visible = d.g.visible && lift < 1;
     d.shade.material.uniforms.strength.value = 0.62 * (1 - lift) * (1 - lift) * Math.min(1, d.g.scale.x);
@@ -283,19 +322,17 @@ export async function createScene(THREE, { canvas, flavors, onChange, onNotice }
     d.busy = true;
     d.g.visible = true;
     d.g.scale.setScalar(1);
-    const from = d.g.position.clone(), to = trayPos(d.fi);
-    to.z += 26;
+    const from = d.g.position.clone();
     tween(d, { dur: 430, delay, fn: ease.io, update: (k) => {
-      d.g.position.lerpVectors(from, to, k);
-      d.g.position.z += Math.sin(Math.PI * k) * 70;
+      d.g.position.lerpVectors(from, trayPos(d.fi), k); // loyangnya bisa sedang berputar
+      d.g.position.z += Math.sin(Math.PI * k) * 70 + 26 * k;
       d.g.scale.setScalar(Math.max(0.001, k < 0.55 ? 1 : 1 - (k - 0.55) / 0.45));
       groundShade(d);
     }, done: () => drop(d) });
   }
   function wiggle(d) {
     if (!d || d.busy) return;
-    const x0 = trayPos(d.fi).x;
-    tween(d, { dur: 380, fn: ease.line, update: (k) => { d.g.position.x = x0 + Math.sin(k * Math.PI * 4) * 6 * (1 - k); } });
+    tween(d, { dur: 380, fn: ease.line, update: (k) => { d.shake = Math.sin(k * Math.PI * 4) * 6 * (1 - k); } });
   }
   let trayDonuts = [];
   trayDonuts = flavors.map((_, i) => spawnTray(i, 200 + i * 110));
@@ -358,14 +395,12 @@ export async function createScene(THREE, { canvas, flavors, onChange, onNotice }
     stop(owners.box);
     box.group.position.z = 0;
     if (!closed) for (const d of slots) if (d) d.g.visible = true;
-    const a0 = lidAngle, a1 = closed ? 0 : LID_OPEN, s0 = trayShift, s1 = closed ? -620 : 0, keep = instant;
+    const a0 = lidAngle, a1 = closed ? 0 : LID_OPEN, s0 = trayShift, s1 = closed ? -ring.outer - 80 : 0, keep = instant;
     instant = instant || !animate;
     tray.visible = true;
     for (const d of trayDonuts) d.g.visible = true;
     tween(owners.tray, { dur: 620, delay: closed ? 0 : 260, fn: ease.io, update: (k) => {
       trayShift = s0 + (s1 - s0) * k;
-      tray.position.y = trayY + trayShift;
-      trayDonuts.forEach((d, i) => { d.g.position.y = trayPos(i).y; });
     }, done: () => { tray.visible = !closed; for (const d of trayDonuts) d.g.visible = !closed; } });
     tween(owners.lid, { dur: 900, delay: closed ? 180 : 0, fn: ease.io, update: (k) => { lidAngle = a0 + (a1 - a0) * k; box.lid.rotation.x = -lidAngle; }, done: () => {
       if (!closed) return;
@@ -376,67 +411,95 @@ export async function createScene(THREE, { canvas, flavors, onChange, onNotice }
     instant = keep;
   }
 
-  // ---------- Kamera: selalu memuat semua benda di dalam kanvas ----------
+  // ---------- Kamera: loyang menempel di tepi kiri, box di tengah ruang sisanya ----------
   const toScene = (x, y, z) => new THREE.Vector3(x, z, -y);
-  function keyPoints() {
-    const b = BOX[size], hx = b.L / 2, pts = [];
+  function keyPoints(n) {
+    const b = BOX[n], hx = b.L / 2, pts = [];
     for (const s of [-1, 1]) {
       pts.push(toScene(s * hx, 0, 0), toScene(s * hx, b.W, 0), toScene(s * hx, b.W, b.H + 8), toScene(s * hx, 0, closed ? b.H + 8 : 30));
       if (closed) continue;
-      const c = Math.cos(LID_OPEN), n = Math.sin(LID_OPEN), ly = -(b.W + 0.7), w = trayW / 2 + 8;
-      pts.push(toScene(s * w, trayY - trayD / 2 - 8, 0), toScene(s * hx, b.W + ly * c, b.H - ly * n), toScene(s * hx, b.W + ly * c - 56 * n, b.H - ly * n - 56 * c));
+      const c = Math.cos(LID_OPEN), n = Math.sin(LID_OPEN), ly = -(b.W + 0.7);
+      pts.push(toScene(s * hx, b.W + ly * c, b.H - ly * n), toScene(s * hx, b.W + ly * c - 56 * n, b.H - ly * n - 56 * c));
     }
     return pts;
   }
   const dir = new THREE.Vector3();
-  function place(t, dist, yaw, pitch) {
+  // (cx, cy) titik di kanvas yang dilihat lurus oleh kamera, supaya box di samping tidak tampak miring.
+  function place(t, dist, yaw, pitch, cx, cy) {
+    const w = canvas.clientWidth, h = canvas.clientHeight;
+    camera.setViewOffset(w, h, w / 2 - cx, h / 2 - cy, w, h);
     dir.set(Math.sin(yaw) * Math.cos(pitch), Math.sin(pitch), Math.cos(yaw) * Math.cos(pitch));
     camera.position.copy(t).addScaledVector(dir, dist);
     camera.lookAt(t);
     camera.updateMatrixWorld(true);
   }
+  function bounds(pts, w, h) {
+    const v = new THREE.Vector3(), b = { x0: Infinity, x1: -Infinity, y0: Infinity, y1: -Infinity };
+    for (const p of pts) {
+      v.copy(p).project(camera);
+      const x = ((v.x + 1) / 2) * w, y = ((1 - v.y) / 2) * h;
+      b.x0 = Math.min(b.x0, x); b.x1 = Math.max(b.x1, x); b.y0 = Math.min(b.y0, y); b.y1 = Math.max(b.y1, y);
+    }
+    return b;
+  }
   function fit(animate) {
     const w = canvas.clientWidth, h = canvas.clientHeight;
     if (!w || !h || !size) return;
+    const wide = w >= 560, view = closed ? VIEW.closed : wide ? VIEW.wide : VIEW.slim;
+    buildTray(wide ? TRAY.wide : TRAY.slim);
     camera.aspect = w / h;
-    camera.updateProjectionMatrix();
-    const pts = keyPoints(), v = new THREE.Vector3(), right = new THREE.Vector3(), up = new THREE.Vector3(), t = new THREE.Vector3();
-    const view = closed ? VIEW.closed : VIEW.open, pad = closed ? 0.16 : 0.05, px = Math.max((w > 560 ? 84 : 14) / w, pad) * 2, py = Math.max(12 / h, pad) * 2, half = Math.tan((camera.fov * DEG) / 2);
+    // Skalanya dari box terbesar, jadi loyang tidak ikut membesar dan mengecil waktu ukuran box diganti.
+    const pts = keyPoints(size), most = closed ? pts : keyPoints(Math.max(...sizes)), L = BOX[size].L;
+    const right = new THREE.Vector3(), up = new THREE.Vector3(), t = new THREE.Vector3(), half = Math.tan((camera.fov * DEG) / 2);
+    const side = wide ? 36 : 12, room = closed ? w * 0.68 : ((w - side * 2.5) * (L + 6)) / (L + 6 + ring.outer), tall = h - 2 * (closed ? h * 0.16 : wide ? 34 : 10);
     for (const p of pts) t.add(p);
     t.multiplyScalar(1 / pts.length);
-    let dist = 2200;
-    for (let i = 0; i < 12; i++) {
-      place(t, dist, view.yaw, view.pitch);
-      let x0 = 9, x1 = -9, y0 = 9, y1 = -9;
-      for (const p of pts) { v.copy(p).project(camera); x0 = Math.min(x0, v.x); x1 = Math.max(x1, v.x); y0 = Math.min(y0, v.y); y1 = Math.max(y1, v.y); }
+    let dist = 5000, cx = w / 2, px = 1;
+    for (let i = 0; i < 14; i++) {
+      place(t, dist, view.yaw, view.pitch, cx, h / 2);
+      const b = bounds(pts, w, h), m = bounds(most, w, h), perPx = (2 * half * dist) / h;
+      px = 1 / perPx;
       right.setFromMatrixColumn(camera.matrixWorld, 0);
       up.setFromMatrixColumn(camera.matrixWorld, 1);
-      t.addScaledVector(right, ((x0 + x1) / 2) * half * dist * camera.aspect).addScaledVector(up, ((y0 + y1) / 2) * half * dist);
-      dist *= Math.max((x1 - x0) / (2 - px), (y1 - y0) / (2 - py));
+      t.addScaledVector(right, ((b.x0 + b.x1) / 2 - cx) * perPx).addScaledVector(up, -((b.y0 + b.y1) / 2 - h / 2) * perPx);
+      dist *= Math.max((m.x1 - m.x0) / room, (m.y1 - m.y0) / tall);
+      const edge = ring.outer * px;
+      cx = closed ? w / 2 : edge + (w - edge) / 2;
+    }
+    place(t, dist, view.yaw, view.pitch, cx, h / 2);
+    const h0 = hub.clone(), h1 = hub.clone();
+    if (!closed) {
+      scale = px;
+      widths = labels.map((node) => node.offsetWidth);
+      // Pusat loyang tepat di tepi kiri kanvas.
+      ray.setFromCamera(ndc.set(-1, -0.02), camera);
+      ray.ray.clone().applyMatrix4(worldInv).intersectPlane(new THREE.Plane(new THREE.Vector3(0, 0, 1), 0), h1);
+      aimLight(-h1.x);
     }
     stop(owners.cam);
-    const a = { t: cam.target.clone(), dist: cam.dist, yaw: cam.yaw, pitch: cam.pitch }, keep = instant;
+    const a = { t: cam.target.clone(), dist: cam.dist, yaw: cam.yaw, pitch: cam.pitch, cx: cam.cx, cy: cam.cy }, keep = instant;
     instant = instant || !animate;
     tween(owners.cam, { dur: 900, fn: ease.io, update: (k) => {
+      const mix = (p, q) => p + (q - p) * k;
+      hub.lerpVectors(h0, h1, k);
       cam.target.lerpVectors(a.t, t, k);
-      cam.dist = a.dist + (dist - a.dist) * k;
-      cam.yaw = a.yaw + (view.yaw - a.yaw) * k;
-      cam.pitch = a.pitch + (view.pitch - a.pitch) * k;
-      place(cam.target, cam.dist, cam.yaw, cam.pitch);
+      Object.assign(cam, { dist: mix(a.dist, dist), yaw: mix(a.yaw, view.yaw), pitch: mix(a.pitch, view.pitch), cx: mix(a.cx, cx), cy: mix(a.cy, h / 2) });
+      place(cam.target, cam.dist, cam.yaw, cam.pitch, cam.cx, cam.cy);
     } });
     instant = keep;
   }
 
   // ---------- Ketuk dan seret ----------
-  const ray = new THREE.Raycaster(), ndc = new THREE.Vector2(), ball = new THREE.Sphere(), hit3 = new THREE.Vector3(), plane = new THREE.Plane(new THREE.Vector3(0, 0, 1), -DRAG_Z);
+  const ray = new THREE.Raycaster(), ndc = new THREE.Vector2(), ball = new THREE.Sphere(), hit3 = new THREE.Vector3(), ground = new THREE.Plane(new THREE.Vector3(0, 0, 1), -TRAY.floor), plane = new THREE.Plane(new THREE.Vector3(0, 0, 1), -DRAG_Z);
   function rayAt(cx, cy) {
     const r = canvas.getBoundingClientRect();
     ndc.set(((cx - r.left) / r.width) * 2 - 1, -(((cy - r.top) / r.height) * 2 - 1));
     ray.setFromCamera(ndc, camera);
     return ray.ray.clone().applyMatrix4(worldInv);
   }
-  function pick(line) {
+  function pick(x, y) {
     if (closed) return null;
+    const line = rayAt(x, y), r = canvas.getBoundingClientRect();
     let best = null, near = Infinity;
     const test = (d, where, index) => {
       if (!d || d.busy) return;
@@ -446,7 +509,10 @@ export async function createScene(THREE, { canvas, flavors, onChange, onNotice }
     };
     trayDonuts.forEach((d, i) => test(d, 'tray', i));
     slots.forEach((d, i) => test(d, 'slot', i));
-    return best;
+    if (best) return best;
+    if (!line.intersectPlane(ground, hit3) || !onTray(hit3)) return null;
+    const i = names.findIndex((n) => Math.abs(n.x - x + r.left) < 56 && Math.abs(n.y - y + r.top) < 15);
+    return i >= 0 && !trayDonuts[i].busy ? { d: trayDonuts[i], where: 'tray', index: i } : { where: 'disc' };
   }
   const overBox = (p) => Math.abs(p.x) < BOX[size].L / 2 + 40 && p.y > -40 && p.y < BOX[size].W + 40;
   function nearestFree(p) {
@@ -479,14 +545,29 @@ export async function createScene(THREE, { canvas, flavors, onChange, onNotice }
     emit();
   }
   function startDrag(hit, x, y, touch) {
-    drag = { ...hit, x0: x, y0: y, moved: false, touch, target: hit.d.g.position.clone() };
+    drag = { ...hit, x0: x, y0: y, moved: false, touch, target: hit.d?.g.position.clone() };
+    if (hit.where !== 'slot') stop(owners.spin);
     canvas.style.cursor = 'grabbing';
   }
   function moveDrag(x, y) {
     if (!drag) return;
+    if (drag.spin) {
+      const now = performance.now(), before = spin;
+      spin = drag.spin.from - (y - drag.y0) / (scale * ring.ring * 0.8);
+      drag.spin.speed += ((spin - before) / Math.max(1, now - drag.spin.at) - drag.spin.speed) * 0.5;
+      drag.spin.at = now;
+      redraw();
+      return;
+    }
     if (!drag.moved) {
       // Jari lebih goyang daripada mouse, jadi batas antara ketuk dan seret dibuat lebih longgar.
       if (Math.hypot(x - drag.x0, y - drag.y0) < (drag.touch ? 12 : 6)) return;
+      // Di loyang: geser naik turun memutar, tarik ke arah box mengambil donatnya.
+      if (drag.where === 'disc' || (drag.where === 'tray' && Math.abs(y - drag.y0) > x - drag.x0)) {
+        drag.spin = { from: spin, speed: 0, at: performance.now() };
+        drag.y0 = y;
+        return;
+      }
       drag.moved = true;
       const { d, where, index } = drag;
       stop(d);
@@ -495,7 +576,7 @@ export async function createScene(THREE, { canvas, flavors, onChange, onNotice }
       if (where === 'tray') trayDonuts[index] = spawnTray(index, 150); else slots[index] = null;
     }
     if (rayAt(x, y).intersectPlane(plane, hit3)) {
-      drag.target.set(clamp(hit3.x, -340, 340), clamp(hit3.y + (drag.touch ? 30 : 0), trayY - trayD / 2 - 30, BOX[size].W + 150), DRAG_Z);
+      drag.target.set(clamp(hit3.x, hub.x, 340), clamp(hit3.y + (drag.touch ? 30 : 0), -260, BOX[size].W + 150), DRAG_Z);
     }
     mark(overBox(drag.target) ? nearestFree(drag.target) : -1);
     redraw();
@@ -507,6 +588,16 @@ export async function createScene(THREE, { canvas, flavors, onChange, onNotice }
     touchId = null;
     canvas.style.cursor = '';
     mark(-1);
+    if (g.spin) {
+      const calm = performance.now() - g.spin.at > 90; // sudah berhenti sebelum dilepas
+      const moved = spin - g.spin.from, rest = snap(g.spin.from);
+      let to = snap(spin + (calm ? 0 : clamp(g.spin.speed * 260, -Math.PI, Math.PI)));
+      if (to === rest && Math.abs(moved) > turn * 0.15) to += Math.sign(moved) * turn; // geseran pendek tetap pindah satu rasa
+      spinTo(to, 700);
+      return;
+    }
+    if (g.where !== 'slot' && !g.moved) spinTo(snap(spin), 300);
+    if (g.where === 'disc') return;
     const { d, where, index } = g;
     if (!g.moved) {
       if (!cancel) { if (where === 'tray') addFromTray(index); else removeAt(index); }
@@ -529,7 +620,7 @@ export async function createScene(THREE, { canvas, flavors, onChange, onNotice }
   }
   canvas.addEventListener('pointerdown', (e) => {
     if (e.pointerType === 'touch' || e.button !== 0 || drag) return;
-    const hit = pick(rayAt(e.clientX, e.clientY));
+    const hit = pick(e.clientX, e.clientY);
     if (!hit) return;
     e.preventDefault();
     canvas.setPointerCapture(e.pointerId);
@@ -539,9 +630,8 @@ export async function createScene(THREE, { canvas, flavors, onChange, onNotice }
     if (e.pointerType === 'touch') return;
     if (drag) moveDrag(e.clientX, e.clientY);
     else {
-      const hit = pick(rayAt(e.clientX, e.clientY));
+      const hit = pick(e.clientX, e.clientY);
       canvas.style.cursor = hit ? 'grab' : '';
-      canvas.title = hit ? flavors[hit.d.fi].name : '';
     }
   });
   canvas.addEventListener('pointerup', (e) => { if (e.pointerType !== 'touch') endDrag(false); });
@@ -550,21 +640,21 @@ export async function createScene(THREE, { canvas, flavors, onChange, onNotice }
   const touchOf = (e) => [...e.changedTouches].find((t) => t.identifier === touchId);
   canvas.addEventListener('touchstart', (e) => {
     if (drag || e.touches.length !== 1) return;
-    const t = e.changedTouches[0], hit = pick(rayAt(t.clientX, t.clientY));
+    const t = e.changedTouches[0], hit = pick(t.clientX, t.clientY);
     if (!hit) return;
-    e.preventDefault();
+    if (e.cancelable) e.preventDefault(); // tidak bisa dicegah kalau halaman masih bergulir, tapi ketukannya tetap dihitung
     touchId = t.identifier;
     startDrag(hit, t.clientX, t.clientY, true);
   }, { passive: false });
   canvas.addEventListener('touchmove', (e) => {
     const t = drag?.touch && touchOf(e);
-    if (!t) return;
+    if (!t || !e.cancelable) return;
     e.preventDefault();
     moveDrag(t.clientX, t.clientY);
   }, { passive: false });
   canvas.addEventListener('touchend', (e) => {
     if (!(drag?.touch && touchOf(e))) return;
-    e.preventDefault();
+    if (e.cancelable) e.preventDefault();
     endDrag(false);
   }, { passive: false });
   canvas.addEventListener('touchcancel', () => { if (drag?.touch) endDrag(true); });
@@ -575,7 +665,8 @@ export async function createScene(THREE, { canvas, flavors, onChange, onNotice }
     renderer.setPixelRatio(Math.min(Math.max(window.devicePixelRatio || 1, 1.5), 2)); // minimal 1,5 supaya tepi kertas tidak putus-putus
     renderer.setSize(w, h, false);
     fit(false);
-    redraw();
+    cancelAnimationFrame(raf);
+    tick(); // langsung digambar supaya kanvas tidak berkedip kosong
   }).observe(canvas);
   canvas.addEventListener('webglcontextrestored', () => redraw(3));
 
@@ -617,6 +708,9 @@ export async function createScene(THREE, { canvas, flavors, onChange, onNotice }
     kind: '3d',
     set,
     full: (fi) => wiggle(trayDonuts[fi]),
+    turn: (n) => spinTo(snap(owners.spin.tw.size ? spinGoal : spin) + n * turn),
+    turnTo,
+    intro: () => spinTo(0, 1300),
     debug: {
       at: (kind, i) => {
         const p = kind === 'tray' ? trayPos(i) : slotPos(i), r = canvas.getBoundingClientRect();
@@ -625,6 +719,7 @@ export async function createScene(THREE, { canvas, flavors, onChange, onNotice }
       },
       slots: () => slots.map((d) => (d ? flavors[d.fi].id : null)).join(','),
       idle: () => !tweens.size && !drag,
+      spin: () => Math.round(spin / DEG),
       lid: () => Math.round(lidAngle / DEG),
       info: () => ({ tris: renderer.info.render.triangles, calls: renderer.info.render.calls }),
     },

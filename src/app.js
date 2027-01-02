@@ -8,16 +8,14 @@ const FULL_TEXT = 'Box-nya sudah penuh. Keluarkan satu donat, atau pilih box yan
 const $ = (sel, root = document) => root.querySelector(sel);
 const $$ = (sel, root = document) => [...root.querySelectorAll(sel)];
 const esc = (text) => String(text).replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
-const photo = (f) => `img/foto-${f.id}.webp`;
-const stepper = (f) => `<button type="button" data-act="kurang" aria-label="Kurangi ${esc(f.name)}">&minus;</button><output aria-label="Jumlah ${esc(f.name)}">0</output><button type="button" data-act="tambah" aria-label="Tambah ${esc(f.name)}">+</button>`;
 const calm = () => window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 const scrollTo = (node) => node.scrollIntoView({ behavior: calm() ? 'auto' : 'smooth', block: 'start' });
 
-const state = { size: 6, box: 'krem', slots: Array(6).fill(null), qty: 1, step: 'isi', form: { nama: '', outlet: '', tanggal: '' } };
+const state = { size: 6, box: 'maroon', slots: Array(6).fill(null), qty: 1, step: 'isi', form: { nama: '', outlet: '', tanggal: '' } };
 const STEPS = ['isi', 'ambil', 'kirim'];
 const FIELDS = { nama: '#nama', outlet: '#f-outlet', tanggal: '#f-tanggal' };
 const form = $('#form');
-let boxSeen = false; // bagian susun box sedang kelihatan di layar
+let seen = false; // bagian susun box sudah pernah kelihatan di layar
 const touched = new Set(); // kolom yang sudah pernah diisi lalu ditinggal
 let view = null;
 let noticeTimer = 0;
@@ -42,15 +40,9 @@ function save() {
 
 // ---------- Isi halaman dari config ----------
 function build() {
-  const price = order.rupiah(CONFIG.pricePerDonut), first = order.longDate(order.firstDate(CONFIG));
-  $('#harga-menu').textContent = `${price} per donat`;
-  $('#daftar-menu').innerHTML = CONFIG.flavors.map((f) => `
-    <li class="item" data-id="${esc(f.id)}">
-      <img src="${photo(f)}" alt="Donat ${esc(f.name)}" width="760" height="580" loading="lazy">
-      <h3>${esc(f.name)}</h3>
-      <button type="button" class="plus" data-tambah aria-label="Tambah ${esc(f.name)} ke box">+</button>
-      <span class="stepper" hidden>${stepper(f)}</span>
-    </li>`).join('');
+  const first = order.longDate(order.firstDate(CONFIG));
+  $('#rasa').innerHTML = CONFIG.flavors.map((f) => `<li><button type="button" data-id="${esc(f.id)}" aria-label="Tambah ${esc(f.name)} ke box">${esc(f.name)}</button></li>`).join('');
+  $('#keluarkan').innerHTML = CONFIG.flavors.map((f) => `<button type="button" class="link" data-id="${esc(f.id)}" hidden>Keluarkan satu ${esc(f.name)}</button>`).join('');
   $('#ukuran').innerHTML = CONFIG.sizes.map((n) => `
     <label class="size"><input type="radio" name="ukuran" value="${n}"><span>${n}</span></label>`).join('');
   $('#warna').innerHTML = Object.entries(order.BOX_NAMES).map(([id, name]) => `
@@ -73,7 +65,7 @@ function build() {
 // ---------- Tampilan ----------
 function statusText() {
   if (!view) return 'Menyiapkan box…';
-  return order.contents(CONFIG, state) || 'Ketuk donat buat masuk ke box.';
+  return order.contents(CONFIG, state) || 'Putar loyangnya, lalu ketuk donat buat masuk ke box.';
 }
 function notice(text) {
   $('#status').textContent = text;
@@ -88,12 +80,6 @@ function showErrors(errors) {
   }
   form.nama.setAttribute('aria-invalid', String(form.nama.closest('.f').querySelector('.err').textContent !== ''));
 }
-// Tombol melayang: jalan pintas ke box waktu boxnya sendiri tidak ada di layar.
-function renderBar() {
-  const n = order.filled(state), node = $('#bar');
-  node.hidden = !(n > 0 && state.step !== 'kirim' && !boxSeen);
-  node.textContent = n === state.size ? 'Box penuh, lanjut' : `Lihat box, ${n} dari ${state.size}`;
-}
 function render() {
   const n = order.filled(state), c = order.counts(CONFIG, state), full = n === state.size, builder = $('#pesan');
   builder.dataset.box = state.box;
@@ -101,14 +87,7 @@ function render() {
   for (const p of $$('[data-panel]')) p.hidden = p.dataset.panel !== state.step;
   for (const i of $$('#ukuran input')) i.checked = Number(i.value) === state.size;
   for (const i of $$('#warna input')) i.checked = i.value === state.box;
-  for (const li of $$('#daftar-menu li')) {
-    const many = c[li.dataset.id], first = $('[data-tambah]', li);
-    $('output', li).textContent = many;
-    $('[data-act="tambah"]', li).disabled = full;
-    first.disabled = full;
-    first.hidden = many > 0;
-    $('.stepper', li).hidden = !many;
-  }
+  for (const b of $$('#keluarkan button')) b.hidden = !c[b.dataset.id];
   $('#campur').disabled = full;
   $('#kosongkan').disabled = !n;
   $('#harga').textContent = order.rupiah(state.size * CONFIG.pricePerDonut);
@@ -125,7 +104,6 @@ function render() {
   const errors = order.validate(CONFIG, state), ok = !Object.keys(errors).length;
   showErrors(errors);
   $('#kirim').href = ok ? order.waLink(CONFIG, state) : '#pesan';
-  renderBar();
   if (state.step === 'kirim') {
     $('#buka-lagi').href = order.waLink(CONFIG, state);
     $('#ringkas-akhir').textContent = `${state.qty} box isi ${state.size}, ${order.rupiah(order.total(CONFIG, state))}. Diambil ${order.longDate(state.form.tanggal)} di ${state.form.outlet}.`;
@@ -177,23 +155,27 @@ function bind() {
     if (dropped) notice(`${dropped} donat balik ke loyang karena box-nya lebih kecil.`);
   });
   $('#warna').addEventListener('change', (e) => { state.box = e.target.value; commit(); });
-  $('#daftar-menu').addEventListener('click', (e) => {
+  // Ketukan di kanvas ditangani scene.js. Tombol nama ini buat keyboard dan pembaca layar.
+  $('#rasa').addEventListener('click', (e) => { const b = e.target.closest('button'); if (b) add(b.dataset.id); });
+  $('#rasa').addEventListener('focusin', (e) => view?.turnTo?.(CONFIG.flavors.findIndex((f) => f.id === e.target.dataset.id)));
+  $('#keluarkan').addEventListener('click', (e) => {
     const b = e.target.closest('button');
     if (!b) return;
-    const li = b.closest('li'), { id } = li.dataset;
-    state.step = 'isi';
-    if (b.dataset.act === 'kurang') removeAt(state.slots.lastIndexOf(id)); else add(id);
-    // Tombol yang barusan ditekan bisa hilang, jadi fokusnya dipindah ke tombol penggantinya.
-    if (!b.offsetParent || b.disabled) $$('button', li).find((x) => x.offsetParent && !x.disabled)?.focus({ preventScroll: true });
+    removeAt(state.slots.lastIndexOf(b.dataset.id));
+    if (b.hidden) ($('#keluarkan button:not([hidden])') || $('#campur')).focus();
   });
+  for (const b of $$('[data-putar]')) b.addEventListener('click', () => view?.turn?.(Number(b.dataset.putar)));
   $('#campur').addEventListener('click', () => { state.slots = order.fillEven(CONFIG, state); commit(); });
   $('#kosongkan').addEventListener('click', () => { state.slots = state.slots.map(() => null); commit(); });
   $('#lanjut').addEventListener('click', () => go('ambil'));
   for (const b of $$('[data-ubah]')) b.addEventListener('click', () => go('isi'));
-  $('#bar').addEventListener('click', () => {
-    if (state.step === 'isi' && order.filled(state) === state.size) go('ambil'); else scrollTo($('#pesan'));
-  });
-  new IntersectionObserver((list) => { boxSeen = list.at(-1).isIntersecting; renderBar(); }, { rootMargin: '-45% 0px -45% 0px' }).observe($('#pesan'));
+  const watch = new IntersectionObserver((list) => {
+    if (!list.at(-1).isIntersecting) return;
+    watch.disconnect();
+    seen = true;
+    view?.intro?.();
+  }, { rootMargin: '-35% 0px -35% 0px' });
+  watch.observe($('#pesan'));
   try { history.replaceState({ step: state.step }, ''); } catch { /* riwayat tidak tersedia */ }
   window.addEventListener('popstate', (e) => { if (STEPS.includes(e.state?.step) && e.state.step !== state.step) go(e.state.step, false); });
   $('#jumlah-kurang').addEventListener('click', () => { state.qty = Math.max(1, state.qty - 1); commit(false); });
@@ -229,7 +211,7 @@ function createPhotoView() {
   const node = $('#cadangan');
   node.hidden = false;
   const img = (id) => `<img src="img/atas-${id}.webp" alt="">`;
-  node.innerHTML = `<div class="c-box"></div><div class="c-loyang">${CONFIG.flavors.map((f) => `<button type="button" data-id="${esc(f.id)}" aria-label="Tambah ${esc(f.name)}">${img(f.id)}</button>`).join('')}</div>`;
+  node.innerHTML = `<div class="c-loyang">${CONFIG.flavors.map((f) => `<button type="button" data-id="${esc(f.id)}" aria-label="Tambah ${esc(f.name)}">${img(f.id)}<span>${esc(f.name)}</span></button>`).join('')}</div><div class="c-box"></div>`;
   const boxNode = $('.c-box', node);
   node.addEventListener('click', (e) => {
     const b = e.target.closest('button');
@@ -251,6 +233,8 @@ async function openView() {
     view = await createScene(THREE, {
       canvas: $('#kanvas'),
       flavors: CONFIG.flavors,
+      sizes: CONFIG.sizes,
+      labels: $$('#rasa button'),
       onChange: (slots) => { state.slots = slots; commit(false); },
       onNotice: () => notice(FULL_TEXT),
     });
@@ -260,6 +244,7 @@ async function openView() {
   }
   $('#panggung').dataset.view = view.kind;
   view.set(state, { animate: false });
+  if (seen) view.intro?.();
   render();
   if (new URLSearchParams(location.search).has('debug')) window.puffie = { view, state };
 }

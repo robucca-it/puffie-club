@@ -1,6 +1,6 @@
 # Puffie Club
 
-Website pre-order Puffie Club: menu, penyusun box 3D (isi 6 dan 9), form ambil di outlet, lalu pesanan dikirim lewat WhatsApp.
+Website pre-order Puffie Club: penyusun box 3D (isi 6 dan 9) dengan loyang putar, form ambil di outlet, lalu pesanan dikirim lewat WhatsApp.
 
 ## Jalankan
 
